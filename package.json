@@ -6,13 +6,22 @@
   "type": "module",
   "scripts": {
     "baslat": "node sunucu.mjs",
+    "derle": "node derle.mjs",
+    "derle:onizle": "node derle.mjs && node sunucu.mjs dist",
+    "test": "node --test test/veri.test.mjs",
+    "test:canli": "node --test test/canli.test.mjs",
     "mail": "node mail/gonder.mjs",
     "mail:onizleme": "node mail/gonder.mjs --onizleme"
   },
   "dependencies": {
-    "nodemailer": "^6.9.16"
+    "nodemailer": "^11.1.0"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "html-minifier-terser": "^7.2.0",
+    "sharp": "^0.35.6"
   }
 }

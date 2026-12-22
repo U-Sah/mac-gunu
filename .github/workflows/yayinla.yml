@@ -3,7 +3,7 @@ name: Uygulamayı yayınla
 on:
   push:
     branches: [main]
-    paths: ['web/**', '.github/workflows/yayinla.yml']
+    paths: ['web/**', 'derle.mjs', 'package*.json', 'test/**', '.github/workflows/yayinla.yml']
   workflow_dispatch: {}
 
 permissions:
@@ -18,14 +18,21 @@ concurrency:
 jobs:
   yayinla:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.dagit.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          path: web
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm test                 # veri katmanı testleri geçmezse yayınlanmaz
+      - run: npm run derle            # sıkıştırılmış sürüm → dist/
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: dist
       - id: dagit
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

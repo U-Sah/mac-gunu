@@ -4,7 +4,7 @@
 //   dijital        internetten izleme seçeneği
 //   sadeceTurkiye  true ise kanal yalnızca Türkiye'nin oynadığı maçlarda gösterilir (milli maçlar)
 //   gizli          true ise lig başlangıçta kapalıdır; Ayarlar'dan açılabilir (mailde de yer almaz)
-// Değişiklikten sonra index.html, app.js, veri.js, ligler.js ve sw.js içindeki ?v=4 sayısını artır ki telefonlar yeni sürümü hemen alsın.
+// Yayında (npm run derle) dosya adları otomatik değişir, telefonlar yeni sürümü hemen alır; ?v=4 yalnızca yerel geliştirme içindir.
 // id: ESPN lig kimliği (değiştirme). Listede gösterim sırası, dizideki sıradır.
 
 // Bayrak yerine gösterilen kısa rozet ve rengi (Windows bayrak emojisi göstermiyor)

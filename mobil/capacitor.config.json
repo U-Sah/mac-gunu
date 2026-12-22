@@ -1,0 +1,8 @@
+{
+  "appId": "io.github.usah.macgunu",
+  "appName": "Maç Günü",
+  "webDir": "www",
+  "backgroundColor": "#0a110e",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false, "captureInput": false, "webContentsDebuggingEnabled": false }
+}

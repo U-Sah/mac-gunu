@@ -306,13 +306,12 @@ function cizFavoriler() {
 }
 
 function cizAyarlar() {
-  const mailMetni = JSON.stringify({ favoriTakimlar: durum.favoriler }, null, 2);
   return `
   <div class="ayar-izgara">
     <div>
       <section class="kart">
         <h2>★ Favori takımlar</h2>
-        <p>Favori takımlarının maçları listenin en üstünde ve sabah mailinde ilk sırada çıkar.</p>
+        <p>Favori takımlarının maçları listenin en üstünde çıkar.</p>
         <input id="takim-ara" class="arama" type="search" placeholder="Takım ara veya adını yazıp Enter'a bas…" autocomplete="off">
         <div id="oneriler" class="oneriler"></div>
         <div class="etiketler">${durum.favoriler.map(f => `<span class="etiket-cip">★ ${esc(f)}<button data-sil="${esc(f)}" aria-label="${esc(f)} favorilerden çıkar">✕</button></span>`).join('') || '<span style="color:var(--cok-soluk);font-size:14px">Henüz favori yok.</span>'}</div>
@@ -322,12 +321,6 @@ function cizAyarlar() {
         <h2>🔔 Gol bildirimi</h2>
         <p>Uygulama açıkken favori takımın gol atınca bildirim göster.</p>
         <label class="anahtar"><input type="checkbox" id="gol-bildirim" ${durum.golBildirimi ? 'checked' : ''}> Favori takım golünde bildirim</label>
-      </section>
-      <section class="kart">
-        <h2>✉️ Sabah maili için favoriler</h2>
-        <p>Mail GitHub'da çalışır ve bu cihazdaki favorileri göremez. Aşağıdaki metni kopyalayıp GitHub'daki <b>ayarlar.json</b> dosyasına yapıştır.</p>
-        <pre class="kod">${esc(mailMetni)}</pre>
-        <button class="dugme ikincil" id="kopyala">Kopyala</button>
       </section>
     </div>
     <div>
@@ -429,7 +422,7 @@ function ciz() {
   let html = '';
   if (durum.hata) html += `<div class="hata ${durum.cevrimdisi && durum.maclar.size ? 'cevrimdisi' : ''}">${durum.cevrimdisi && durum.maclar.size ? '📴' : '⚠️'} ${esc(durum.hata)}</div>`;
   if (durum.ilkYukleme) html += '<div class="yukleniyor"><span></span><span></span><span></span></div>';
-  else html += { bugun: cizBugun, hafta: cizHafta, favoriler: cizFavoriler, ayarlar: cizAyarlar }[g]();
+  else html += (g === 'hafta' ? cizHafta : g === 'favoriler' ? cizFavoriler : g === 'ayarlar' ? cizAyarlar : cizBugun)();
   // Ayarlar'da arama kutusuna yazarken içerik yeniden çizilmesin
   const arama = $('#takim-ara');
   const aramaDegeri = arama?.value, odakta = document.activeElement === arama;
@@ -493,10 +486,6 @@ document.addEventListener('click', async e => {
     return;
   }
   if (t.id === 'yenile') return yukle({ hafta: true });
-  if (t.id === 'kopyala') {
-    try { await navigator.clipboard.writeText(JSON.stringify({ favoriTakimlar: durum.favoriler }, null, 2)); toast('Kopyalandı ✓'); }
-    catch { toast('Kopyalanamadı, metni elle seç'); }
-  }
 });
 
 document.addEventListener('change', async e => {
@@ -536,8 +525,8 @@ window.addEventListener('hashchange', () => {
   if (BASLIK[g] && g !== durum.gorunum) gorunumDegistir(g);
 });
 
-// Çevrimdışı açılış ve ana ekrana ekleme için
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+// Çevrimdışı açılış ve ana ekrana ekleme için (yalnızca web sürümünde; APK/EXE'de dosyalar zaten cihazda)
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !window.Capacitor) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 

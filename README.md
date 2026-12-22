@@ -13,7 +13,7 @@ Tasarım kararları: [docs/tasarim.md](docs/tasarim.md)
 | **Canlı skor** | Maç oynanırken her 30 sn'de yenilenir, gol olunca skor yanıp söner ve bildirim çıkar |
 | **Favori takımlar** | Maça dokun → takımın yanındaki ☆'a bas ya da Ayarlar'dan ara. Favori maçları en üstte |
 | **Kanal** | Her maçın yanında Türkiye yayıncısı (beIN Sports, S Sport, TRT/tabii, HT Spor…) |
-| **Sabah maili** | Her gün 09:00'da (TR) günün listesi + dün favorilerinin sonuçları |
+| **Sabah maili** | Her gün 09:00'da (TR) günün maç listesi ve kanalları |
 | **Telefon & PC** | Telefonda alt menü + kartlar, PC'de sol menü + geniş liste. Ana ekrana eklenebilir |
 
 Kanalları değiştirmek için: `web/ligler.js` (her lig için `kanal` ve `dijital`).
@@ -43,11 +43,10 @@ Uygulama ve mail **GitHub** üzerinde çalışır; bilgisayarının açık olmas
    - `GMAIL_KULLANICI` → Gmail adresin
    - `GMAIL_UYGULAMA_SIFRESI` → 16 haneli uygulama şifresi
    - `ALICI` → (isteğe bağlı) mailin gideceği adres; boş bırakırsan Gmail adresine gider
-3. `ayarlar.json` dosyasında favori takımlarını ve uygulama adresini düzenle:
+3. `ayarlar.json` dosyasında uygulama adresini düzenle (mailin altındaki düğme buraya gider):
    ```json
-   { "favoriTakimlar": ["Galatasaray", "Fenerbahçe"], "uygulamaAdresi": "https://KULLANICI-ADIN.github.io/mac-gunu/" }
+   { "uygulamaAdresi": "https://KULLANICI-ADIN.github.io/mac-gunu/" }
    ```
-   (Uygulamadaki Ayarlar → "Sabah maili için favoriler" kutusundan hazır metni kopyalayabilirsin.)
 4. Denemek için: depoda **Actions → Sabah maili → Run workflow**. Mail bir dakika içinde gelir.
 
 Not: GitHub zamanlanmış işleri bazen birkaç dakika geç başlatır; mail 09:00–09:15 arası gelebilir.
@@ -81,7 +80,7 @@ web/            Uygulama (GitHub Pages bu klasörü yayınlar)
   ligler.js     Ligler ve Türkiye yayıncıları  ← kanalları buradan düzenle
   espn-ligler.js  ESPN'deki diğer tüm ligler (yayıncısı bilinmeyenler)
 mail/gonder.mjs Sabah maili
-ayarlar.json    Mail için favori takımlar
+ayarlar.json    Mail ayarı (uygulama adresi)
 .github/workflows/  Sabah maili zamanlayıcısı + otomatik yayınlama
 sunucu.mjs      Bilgisayarda denemek için yerel sunucu
 ```

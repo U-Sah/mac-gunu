@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const KOK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
+const KOK = path.join(path.dirname(fileURLToPath(import.meta.url)), process.argv[2] || 'web');  // node sunucu.mjs dist  → derlenmiş sürüm
 const PORT = Number(process.env.PORT) || 5173;
 const TURLER = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',

@@ -1,3 +1,13 @@
 node_modules/
 onizleme.html
 .env
+imza/
+dist/
+cikti/
+masaustu/node_modules/
+masaustu/web/
+masaustu/cikti/
+mobil/node_modules/
+mobil/www/
+mobil/android/
+mobil/assets/

@@ -1,0 +1,67 @@
+{
+  "name": "mac-gunu",
+  "productName": "Maç Günü",
+  "version": "1.0.0",
+  "description": "Günlük futbol maçları, canlı skorlar ve yayın kanalları",
+  "author": "U-Sah",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "hazirla": "node -e \"const fs=require('fs');fs.rmSync('web',{recursive:true,force:true});fs.mkdirSync('web');for(const f of fs.readdirSync('../dist'))fs.copyFileSync('../dist/'+f,'web/'+f)\"",
+    "baslat": "npm run hazirla && electron .",
+    "derle": "npm run hazirla && electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.usah.macgunu",
+    "productName": "Maç Günü",
+    "copyright": "U-Sah",
+    "directories": {
+      "output": "cikti"
+    },
+    "files": [
+      "main.cjs",
+      "web/**/*",
+      "package.json"
+    ],
+    "compression": "maximum",
+    "electronLanguages": [
+      "tr",
+      "en-US"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "web/ikon-512.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Maç Günü",
+      "artifactName": "MacGunu-Kurulum-${version}.${ext}",
+      "language": "1055"
+    },
+    "portable": {
+      "artifactName": "MacGunu-Tasinabilir-${version}.${ext}"
+    }
+  }
+}
