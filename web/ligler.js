@@ -4,6 +4,7 @@
 //   dijital        internetten izleme seçeneği
 //   sadeceTurkiye  true ise kanal yalnızca Türkiye'nin oynadığı maçlarda gösterilir (milli maçlar)
 //   gizli          true ise lig başlangıçta kapalıdır; Ayarlar'dan açılabilir (mailde de yer almaz)
+// Değişiklikten sonra index.html, app.js, veri.js, ligler.js ve sw.js içindeki ?v=4 sayısını artır ki telefonlar yeni sürümü hemen alsın.
 // id: ESPN lig kimliği (değiştirme). Listede gösterim sırası, dizideki sıradır.
 
 // Bayrak yerine gösterilen kısa rozet ve rengi (Windows bayrak emojisi göstermiyor)
@@ -28,7 +29,7 @@ const ROZET = {
   'conmebol.libertadores': ['LIB', '#a16207'], 'fifa.intercontinental_cup': ['KTK', '#334155'], 'fifa.cwc': ['DKK', '#334155'],
 };
 
-import { DIGER_LIGLER } from './espn-ligler.js';
+import { DIGER_LIGLER } from './espn-ligler.js?v=4';
 
 const L = (grup, liste) => liste.map(l => ({ grup, ...l }));
 export const LIGLER = [

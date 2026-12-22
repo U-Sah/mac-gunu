@@ -1,8 +1,8 @@
-import { LIGLER, LIG_GRUPLARI, POPULER_TAKIMLAR, ligBul } from './ligler.js';
+import { LIGLER, LIG_GRUPLARI, POPULER_TAKIMLAR, ligBul } from './ligler.js?v=4';
 import {
   maclariGetir, trGun, gunEkle, gunYazi, ligeGoreGrupla, favoriMi, macFavoriMi, adNormalize, kanalYazi,
   ligKanalOzeti, logoKaynaklari,
-} from './veri.js';
+} from './veri.js?v=4';
 
 // ---------- Durum ----------
 const ANAHTAR = {

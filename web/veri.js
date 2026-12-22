@@ -1,6 +1,6 @@
 // Maç verisini ESPN'in herkese açık skor servisinden çeker ve sade bir yapıya çevirir.
 // Hem tarayıcı (app.js) hem Node (mail/gonder.mjs) kullanır; ikisinde de global fetch var.
-import { LIGLER, ligBul } from './ligler.js';
+import { LIGLER, ligBul } from './ligler.js?v=4';
 
 const KAYNAK = 'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard';
 export const SAAT_DILIMI = 'Europe/Istanbul';

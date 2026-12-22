@@ -1,8 +1,8 @@
 // Uygulama dosyalarını ve takım logolarını önbelleğe alır; maç verisi her zaman internetten gelir
 // (son veri uygulama tarafından ayrıca saklanır, böylece internet yokken de liste görünür).
-const SURUM = 'macgunu-v3';
+const SURUM = 'macgunu-v4';
 const LOGO_ONBELLEK = 'macgunu-logolar-v1';
-const DOSYALAR = ['./', 'index.html', 'styles.css', 'app.js', 'veri.js', 'ligler.js', 'espn-ligler.js', 'ikon.svg', 'ikon-192.png', 'ikon-512.png', 'manifest.webmanifest'];
+const DOSYALAR = ['./', 'index.html', 'styles.css?v=4', 'app.js?v=4', 'veri.js?v=4', 'ligler.js?v=4', 'espn-ligler.js?v=4', 'ikon.svg', 'ikon-192.png', 'ikon-512.png', 'manifest.webmanifest'];
 const LOGO_SUNUCULARI = ['wsrv.nl', 'i0.wp.com', 'a.espncdn.com'];
 const LOGO_SINIRI = 600;
 
@@ -36,7 +36,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;     // ESPN verisi: doğrudan ağ
   // Uygulama dosyaları: önce ağ (güncellemeler hemen gelsin), olmazsa önbellek
   e.respondWith(
-    fetch(e.request).then(r => {
+    fetch(e.request, { cache: 'no-cache' }).then(r => {   // sunucuya sor; değişmediyse hızlı 304 döner
       if (r.ok) { const kopya = r.clone(); caches.open(SURUM).then(c => c.put(e.request, kopya)); }
       return r;
     }).catch(async () => (await caches.match(e.request, { ignoreSearch: true }))
