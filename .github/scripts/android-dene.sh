@@ -13,8 +13,8 @@ for i in $(seq 1 12); do
   adb shell uiautomator dump /sdcard/ekran.xml >/dev/null 2>&1 && adb pull /sdcard/ekran.xml deneme/ekran.xml >/dev/null 2>&1 || continue
   # Ekrandaki metinler (WebView içeriği erişilebilirlik ağacından okunur)
   grep -o 'text="[^"]*"' deneme/ekran.xml | sed 's/^text="//; s/"$//' | grep -v '^$' > deneme/ekran.txt || true
-  saatler=$(grep -cE '^[0-2][0-9]:[0-5][0-9]$' deneme/ekran.txt || true)
-  echo "deneme $i: ekranda $(wc -l < deneme/ekran.txt) metin, $saatler maç saati"
+  saatler=$(grep -cE '^([0-2][0-9]:[0-5][0-9]|MS|İY|[0-9]+.) ' deneme/ekran.txt || true)
+  echo "deneme $i: ekranda $(wc -l < deneme/ekran.txt) metin, $saatler maç"
   if grep -qE 'alınamadı|güncellenemedi' deneme/ekran.txt; then echo "HATA MESAJI EKRANDA:"; grep -E 'alınamadı|güncellenemedi' deneme/ekran.txt; sonuc=1; break; fi
   if [ "$saatler" -ge 3 ]; then sonuc=0; break; fi
 done
