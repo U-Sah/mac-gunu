@@ -69,18 +69,42 @@ böyle bir uyarı maili gelirse Actions sekmesinden tekrar etkinleştirmen yeter
 - İnternet yokken uygulama açılır ve son yüklenen maç listesini (logolarla) "güncel olmayabilir"
   uyarısıyla gösterir; bağlantı gelince kendiliğinden yenilenir.
 
+## Android ve Windows uygulaması
+
+- **Windows (.exe):** `masaustu/` klasörü (Electron). `cd masaustu && npm ci && npm run derle` →
+  `masaustu/cikti/` içinde kurulum ve taşınabilir EXE. Klasör yolunda Türkçe karakter varsa kurulum
+  paketleyicisi (NSIS) hata verir; o durumda proje kopyasını `C:\\mac-gunu` gibi bir yerde derle.
+- **Android (.apk):** `mobil/` klasörü (Capacitor). GitHub'da **Actions → Android ve Windows uygulamaları →
+  Run workflow** ile derlenir; çıkan imzasız APK, bilgisayardaki anahtarla (`imza/`, depoya yüklenmez) imzalanır:
+  `zipalign -p 4 app-release-unsigned.apk hizali.apk` ve
+  `apksigner sign --ks imza/macgunu.keystore --ks-key-alias macgunu --out MacGunu.apk hizali.apk`.
+  Güncellemeler aynı anahtarla imzalanmalıdır; `imza/` klasörünü yedekle.
+- Uygulamalar derlenmiş web sürümünü içinde taşır, maç verisini doğrudan ESPN'den alır.
+
+## Test, derleme, güvenlik
+
+- `npm test`: veri katmanı testleri (sahte ESPN yanıtıyla). `npm run test:canli`: gerçek ESPN'e bağlanır.
+- `npm run derle`: sıkıştırılmış sürüm → `dist/` (JS tek dosya + küçültme, PNG sıkıştırma, içerik özetli dosya adları).
+  GitHub Pages bu klasörü yayınlar; testler geçmezse yayın yapılmaz.
+- Güvenlik: Content-Security-Policy, tüm dış veriler HTML'e kaçışlanarak yazılır, GitHub Actions sürümleri
+  commit'e sabitlenmiştir. Semgrep (556 kural) ve `npm audit` ile tarandı.
+
 ## Dosyalar
 
 ```
-web/            Uygulama (GitHub Pages bu klasörü yayınlar)
+web/            Uygulamanın kaynak kodu
   index.html    Sayfa iskeleti
   styles.css    Tasarım (telefon + PC)
   app.js        Arayüz, canlı yenileme, favoriler
   veri.js       Maç verisini çeker ve çevirir (uygulama + mail ortak)
   ligler.js     Ligler ve Türkiye yayıncıları  ← kanalları buradan düzenle
   espn-ligler.js  ESPN'deki diğer tüm ligler (yayıncısı bilinmeyenler)
+derle.mjs       Sıkıştırılmış yayın sürümünü üretir (dist/)
+test/           Veri testleri
+masaustu/       Windows uygulaması (Electron)
+mobil/          Android uygulaması (Capacitor)
 mail/gonder.mjs Sabah maili
 ayarlar.json    Mail ayarı (uygulama adresi)
-.github/workflows/  Sabah maili zamanlayıcısı + otomatik yayınlama
-sunucu.mjs      Bilgisayarda denemek için yerel sunucu
+.github/workflows/  Sabah maili, otomatik yayın, uygulama derleme
+sunucu.mjs      Bilgisayarda denemek için yerel sunucu (node sunucu.mjs dist → derlenmiş sürüm)
 ```
