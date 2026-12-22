@@ -122,18 +122,28 @@ function macCevir(e) {
   };
 }
 
-async function getir(url, deneme = 2) {
+const ISTEK_SURESI = 12_000;   // tek istek en fazla bu kadar beklenir
+async function getir(url, deneme = 3) {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetch(url, { cache: 'no-store' });
+      const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(ISTEK_SURESI) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return await r.json();
     } catch (h) {
       // Tarayıcı çevrimdışıysa boşuna bekleme
       if (i >= deneme || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw h;
-      await new Promise(res => setTimeout(res, 600 * (i + 1)));
+      await new Promise(res => setTimeout(res, 800 * 2 ** i));
     }
   }
+}
+
+/** Hatayı kullanıcıya gösterilecek kısa bir nedene çevirir ("ESPN yanıtı: HTTP 403", "zaman aşımı"...) */
+export function hataNedeni(h) {
+  const m = String(h?.message || h || '');
+  if (/^HTTP \d+/.test(m)) return 'ESPN yanıtı: ' + m;
+  if (h?.name === 'TimeoutError' || h?.name === 'AbortError') return 'ESPN zaman aşımına uğradı';
+  if (h?.name === 'SyntaxError') return 'ESPN geçersiz veri gönderdi';
+  return 'bağlantı kurulamadı';
 }
 
 /**
@@ -144,17 +154,27 @@ export async function maclariGetir(gunler) {
   const istenen = new Set(gunler);
   const espnGunleri = new Set();
   for (const g of gunler) { espnGunleri.add(g); espnGunleri.add(gunEkle(g, -1)); }
-  const yanitlar = await Promise.all(
-    [...espnGunleri].map(g => getir(`${KAYNAK}?dates=${g.replace(/-/g, '')}`))
+  const espnListe = [...espnGunleri];
+  // Bir günün isteği başarısız olsa bile diğer günler gösterilir; hepsi başarısızsa hata fırlatılır
+  const sonuclar = await Promise.allSettled(
+    espnListe.map(g => getir(`${KAYNAK}?dates=${g.replace(/-/g, '')}`))
   );
+  const basarisiz = espnListe.filter((_, i) => sonuclar[i].status === 'rejected');
+  if (basarisiz.length === espnListe.length) throw sonuclar[0].reason;
+  // ESPN günü D, Türkiye'nin D ve D+1 günlerini etkiler: bu günlerin listesi eksik olabilir
+  const eksik = new Set();
+  for (const g of basarisiz) for (const t of [g, gunEkle(g, 1)]) if (istenen.has(t)) eksik.add(t);
   const gorulen = new Map();
-  for (const y of yanitlar) for (const e of y.events || []) {
+  for (const s of sonuclar) for (const e of (s.status === 'fulfilled' && s.value.events) || []) {
     if (gorulen.has(e.id)) continue;
     const m = macCevir(e);
     if (m && istenen.has(m.gun)) gorulen.set(e.id, m);
   }
-  return [...gorulen.values()].sort((a, b) =>
+  const liste = [...gorulen.values()].sort((a, b) =>
     a.tarih.localeCompare(b.tarih) || a.lig.sira - b.lig.sira);
+  liste.eksikGunler = [...eksik];
+  liste.hata = basarisiz.length ? sonuclar.find(s => s.status === 'rejected').reason : null;
+  return liste;
 }
 
 /** Maçları lige göre gruplar (lig sırasına göre) */

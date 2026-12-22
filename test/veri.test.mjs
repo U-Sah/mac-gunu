@@ -1,7 +1,7 @@
 // Veri katmanı testleri:  npm test        (canlı ESPN kontrolü için: npm run test:canli)
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { maclariGetir, trGun, gunEkle, ligeGoreGrupla, favoriMi, logoKaynaklari } from '../web/veri.js';
+import { maclariGetir, trGun, gunEkle, ligeGoreGrupla, favoriMi, logoKaynaklari, hataNedeni } from '../web/veri.js';
 
 // ---- Sahte ESPN yanıtı ----
 const olay = (id, lig, tarih, durum, ev, dep, ekstra = {}) => ({
@@ -139,4 +139,34 @@ test('gruplama, favori eşleştirme ve logo aracıları', async () => {
   const k = logoKaynaklari('https://a.espncdn.com/i/teamlogos/soccer/500/432.png');
   assert.equal(k.length, 3);
   assert.ok(k[0].startsWith('https://wsrv.nl/'));
+});
+
+test('bir günün isteği başarısız olunca diğer günler yine gelir, eksik günler bildirilir', async () => {
+  yanitlar = {
+    '20261222': [olay(50, 700, '2026-12-22T15:00Z', ONCE, ['A', ''], ['B', ''])],
+    '20261224': [olay(51, 700, '2026-12-24T15:00Z', ONCE, ['C', ''], ['D', ''])],
+  };
+  const sahte = globalThis.fetch;
+  globalThis.fetch = async (url, o) => {
+    if (url.includes('dates=20261223')) return { ok: false, status: 403 };
+    return sahte(url, o);
+  };
+  const m = await maclariGetir(['2026-12-22', '2026-12-23', '2026-12-24']);
+  assert.deepEqual(m.map(x => x.id).sort(), ['50', '51']);
+  // ESPN 23 Aralık dosyası TR 23 ve 24 Aralık'ı etkiler
+  assert.deepEqual(m.eksikGunler.sort(), ['2026-12-23', '2026-12-24']);
+  assert.equal(hataNedeni(m.hata), 'ESPN yanıtı: HTTP 403');
+});
+
+test('tüm istekler başarılıysa eksik gün yoktur', async () => {
+  yanitlar = { '20261222': [] };
+  const m = await maclariGetir(['2026-12-22']);
+  assert.deepEqual(m.eksikGunler, []);
+  assert.equal(m.hata, null);
+});
+
+test('hata nedenleri anlaşılır yazılır', () => {
+  assert.equal(hataNedeni(new Error('HTTP 503')), 'ESPN yanıtı: HTTP 503');
+  assert.equal(hataNedeni(Object.assign(new Error('x'), { name: 'TimeoutError' })), 'ESPN zaman aşımına uğradı');
+  assert.equal(hataNedeni(new TypeError('Failed to fetch')), 'bağlantı kurulamadı');
 });

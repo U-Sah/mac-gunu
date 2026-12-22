@@ -1,6 +1,6 @@
 import { LIGLER, LIG_GRUPLARI, POPULER_TAKIMLAR, ligBul } from './ligler.js?v=4';
 import {
-  maclariGetir, trGun, gunEkle, gunYazi, ligeGoreGrupla, favoriMi, macFavoriMi, adNormalize, kanalYazi,
+  maclariGetir, hataNedeni, trGun, gunEkle, gunYazi, ligeGoreGrupla, favoriMi, macFavoriMi, adNormalize, kanalYazi,
   ligKanalOzeti, logoKaynaklari,
 } from './veri.js?v=4';
 
@@ -81,22 +81,29 @@ async function yukle({ hafta = false } = {}) {
   try {
     const yeni = await maclariGetir(gunler);
     golleriKontrolEt(yeni);
-    if (tamHafta) { durum.maclar = new Map(); durum.haftaYuklendi = Date.now(); }
+    const eksik = new Set(yeni.eksikGunler);
+    // Gelen günlerin eski kayıtları silinir (iptal/taşınan maçlar kalmasın); gelemeyen günlerin kayıtları korunur
+    const gelen = new Set(gunler.filter(g => !eksik.has(g)));
+    for (const [id, m] of durum.maclar) if (gelen.has(m.gun)) durum.maclar.delete(id);
+    if (tamHafta && !eksik.size) durum.haftaYuklendi = Date.now();
     for (const m of yeni) durum.maclar.set(m.id, m);
     // Pencere dışına çıkan maçları at
     const pencere = new Set([dun(), ...haftaGunleri()]);
     for (const [id, m] of durum.maclar) if (!pencere.has(m.gun)) durum.maclar.delete(id);
-    durum.hata = null;
+    durum.hata = eksik.size ? `Bazı günlerin maçları alınamadı (${hataNedeni(yeni.hata)}); birazdan tekrar denenecek.` : null;
     durum.cevrimdisi = false;
+    durum.hataSayisi = eksik.size ? (durum.hataSayisi || 0) + 1 : 0;
     durum.sonGuncelleme = new Date();
     onbellegeYaz();
   } catch (h) {
     console.error(h);
     durum.cevrimdisi = true;
+    durum.hataSayisi = (durum.hataSayisi || 0) + 1;
+    const neden = hataNedeni(h);
     const saat = durum.sonGuncelleme?.toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
     durum.hata = durum.maclar.size && saat
-      ? `İnternet bağlantısı yok. ${saat} itibarıyla kayıtlı maçlar gösteriliyor; skorlar güncel olmayabilir.`
-      : 'Maç verisi alınamadı. İnternet bağlantını kontrol et; birazdan tekrar denenecek.';
+      ? `Maç verisi güncellenemedi (${neden}). ${saat} itibarıyla kayıtlı maçlar gösteriliyor; skorlar güncel olmayabilir.`
+      : `Maç verisi alınamadı (${neden}). İnternet bağlantını kontrol et; birazdan tekrar denenecek.`;
   } finally {
     durum.ilkYukleme = false;
     btn.classList.remove('donuyor');
@@ -111,8 +118,9 @@ function planla() {
   if (document.hidden) return;
   const simdi = Date.now();
   const yakinda = tumMaclar().some(m => m.durum.tip === 'once' && Math.abs(new Date(m.tarih) - simdi) < 15 * 60 * 1000);
-  // Hata/çevrimdışı durumunda da 30 sn'de bir yeniden denenir
-  const sure = (canliMaclar().length || yakinda || durum.hata) ? 30_000 : 5 * 60_000;
+  // Hata durumunda: ilk 3 denemede 10 sn, sonra 30 sn arayla yeniden denenir
+  const sure = durum.hata && durum.hataSayisi <= 3 ? 10_000
+    : (canliMaclar().length || yakinda || durum.hata) ? 30_000 : 5 * 60_000;
   zamanlayici = setTimeout(() => yukle(), sure);
 }
 
