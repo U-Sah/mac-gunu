@@ -1,0 +1,26 @@
+name: Sabah maili
+
+on:
+  schedule:
+    # 06:00 UTC = 09:00 Türkiye (GitHub zamanlayıcısı birkaç dakika gecikebilir)
+    - cron: '0 6 * * *'
+  workflow_dispatch: {}   # Actions sekmesinden "Run workflow" ile elle de gönderilebilir
+
+permissions:
+  contents: read
+
+jobs:
+  gonder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --omit=dev --no-audit --no-fund
+      - run: node mail/gonder.mjs
+        env:
+          GMAIL_KULLANICI: ${{ secrets.GMAIL_KULLANICI }}
+          GMAIL_UYGULAMA_SIFRESI: ${{ secrets.GMAIL_UYGULAMA_SIFRESI }}
+          ALICI: ${{ secrets.ALICI }}

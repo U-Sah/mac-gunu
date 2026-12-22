@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Maç Günü</title>
+  <meta name="description" content="Bugünün ve bu haftanın futbol maçları, canlı skorlar ve yayın kanalları.">
+  <meta name="theme-color" content="#0a110e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Maç Günü">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="ikon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="ikon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="uygulama">
+    <!-- PC: sol menü -->
+    <aside class="yan" aria-label="Menü">
+      <div class="marka">
+        <img src="ikon.svg" alt="" width="34" height="34">
+        <div><strong>Maç Günü</strong><span>futbol, sadece futbol</span></div>
+      </div>
+      <nav class="yan-menu" aria-label="Görünümler">
+        <button data-gorunum="bugun"><span class="ik">●</span>Bugün</button>
+        <button data-gorunum="hafta"><span class="ik">▦</span>Bu Hafta</button>
+        <button data-gorunum="favoriler"><span class="ik">★</span>Favorilerim</button>
+        <button data-gorunum="ayarlar"><span class="ik">⚙</span>Ayarlar</button>
+      </nav>
+      <div class="yan-baslik">Ligler</div>
+      <div id="yan-ligler" class="yan-ligler"></div>
+      <p class="yan-not">Skorlar her 30 sn'de yenilenir.<br>Kanallar lig bazlıdır.</p>
+    </aside>
+
+    <div class="ana">
+      <header class="ust">
+        <div class="ust-sol">
+          <img class="mobil-logo" src="ikon.svg" alt="" width="28" height="28">
+          <div>
+            <h1 id="baslik">Bugün</h1>
+            <div id="alt-baslik" class="alt-baslik"></div>
+          </div>
+        </div>
+        <div class="ust-sag">
+          <span id="canli-rozet" class="canli-rozet" hidden><i></i><b>0</b> canlı</span>
+          <button id="yenile" class="yenile" title="Şimdi yenile" aria-label="Şimdi yenile">↻</button>
+        </div>
+      </header>
+
+      <section id="canli-serit" class="canli-serit" aria-label="Canlı maçlar" hidden></section>
+      <nav id="gun-cipleri" class="cipler gun-cipleri" aria-label="Günler" hidden></nav>
+      <nav id="lig-cipleri" class="cipler lig-cipleri" aria-label="Lig filtresi"></nav>
+
+      <main id="icerik" class="icerik" aria-live="polite">
+        <div class="yukleniyor"><span></span><span></span><span></span></div>
+      </main>
+      <footer class="dipnot">Veri: ESPN · <span id="son-guncelleme"></span></footer>
+    </div>
+
+    <!-- Telefon: alt menü -->
+    <nav class="alt-menu" aria-label="Görünümler">
+      <button data-gorunum="bugun"><span class="ik">●</span>Bugün</button>
+      <button data-gorunum="hafta"><span class="ik">▦</span>Hafta</button>
+      <button data-gorunum="favoriler"><span class="ik">★</span>Favoriler</button>
+      <button data-gorunum="ayarlar"><span class="ik">⚙</span>Ayarlar</button>
+    </nav>
+  </div>
+  <div id="bildirim" class="bildirim" role="status" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

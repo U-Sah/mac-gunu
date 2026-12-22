@@ -1,0 +1,18 @@
+{
+  "name": "mac-gunu",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Günlük futbol maçları, canlı skor, yayın kanalları ve her sabah 09:00 maili",
+  "type": "module",
+  "scripts": {
+    "baslat": "node sunucu.mjs",
+    "mail": "node mail/gonder.mjs",
+    "mail:onizleme": "node mail/gonder.mjs --onizleme"
+  },
+  "dependencies": {
+    "nodemailer": "^6.9.16"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

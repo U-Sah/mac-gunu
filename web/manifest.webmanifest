@@ -1,0 +1,16 @@
+{
+  "name": "Maç Günü",
+  "short_name": "Maç Günü",
+  "description": "Bugünün ve bu haftanın futbol maçları, canlı skorlar ve yayın kanalları.",
+  "lang": "tr",
+  "start_url": "./#bugun",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a110e",
+  "theme_color": "#0a110e",
+  "icons": [
+    { "src": "ikon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "ikon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "ikon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

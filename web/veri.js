@@ -1,0 +1,166 @@
+// Maç verisini ESPN'in herkese açık skor servisinden çeker ve sade bir yapıya çevirir.
+// Hem tarayıcı (app.js) hem Node (mail/gonder.mjs) kullanır; ikisinde de global fetch var.
+import { LIGLER, ligBul } from './ligler.js';
+
+const KAYNAK = 'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard';
+export const SAAT_DILIMI = 'Europe/Istanbul';
+
+// ---------- Tarih yardımcıları (hepsi Türkiye saatine göre) ----------
+const gunBicim = new Intl.DateTimeFormat('en-CA', { timeZone: SAAT_DILIMI, year: 'numeric', month: '2-digit', day: '2-digit' });
+const saatBicim = new Intl.DateTimeFormat('tr-TR', { timeZone: SAAT_DILIMI, hour: '2-digit', minute: '2-digit' });
+
+/** Date -> 'YYYY-MM-DD' (İstanbul) */
+export const trGun = (tarih = new Date()) => gunBicim.format(tarih);
+
+/** 'YYYY-MM-DD' + n gün */
+export function gunEkle(gun, n) {
+  const [y, a, g] = gun.split('-').map(Number);
+  const d = new Date(Date.UTC(y, a - 1, g + n, 12));
+  return d.toISOString().slice(0, 10);
+}
+
+/** 'YYYY-MM-DD' -> '22 Aralık Salı' gibi */
+export function gunYazi(gun, secenek = { day: 'numeric', month: 'long', weekday: 'long' }) {
+  const [y, a, g] = gun.split('-').map(Number);
+  return new Intl.DateTimeFormat('tr-TR', { ...secenek, timeZone: 'UTC' }).format(new Date(Date.UTC(y, a - 1, g, 12)));
+}
+
+// ---------- Takım adı eşleştirme (favoriler için) ----------
+const TAKMA_ADLAR = { turkey: 'turkiye' };
+export function adNormalize(ad = '') {
+  const s = ad.toLocaleLowerCase('tr-TR')
+    .replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  return TAKMA_ADLAR[s] || s;
+}
+/** Takım adı favori listesindeki bir adla eşleşiyor mu? ("Galatasaray" ~ "Galatasaray SK") */
+export function favoriMi(takimAdi, favoriler) {
+  const t = adNormalize(takimAdi);
+  return favoriler.some(f => {
+    const n = adNormalize(f);
+    return n && (t === n || t.startsWith(n + ' ') || n.startsWith(t + ' '));
+  });
+}
+export const macFavoriMi = (mac, favoriler) => favoriMi(mac.ev.ad, favoriler) || favoriMi(mac.dep.ad, favoriler);
+
+// ---------- Durum çevirisi ----------
+const DURUM_ETIKET = {
+  STATUS_HALFTIME: 'İY',
+  STATUS_FULL_TIME: 'MS',
+  STATUS_FINAL: 'MS',
+  STATUS_FINAL_AET: 'UZ',
+  STATUS_FINAL_PEN: 'PEN',
+  STATUS_END_OF_REGULATION: '90+',
+  STATUS_END_OF_EXTRATIME: 'UZ Sonu',
+  STATUS_SHOOTOUT: 'Penaltılar',
+  STATUS_POSTPONED: 'Ertelendi',
+  STATUS_CANCELED: 'İptal',
+  STATUS_ABANDONED: 'Yarıda kaldı',
+  STATUS_SUSPENDED: 'Durduruldu',
+  STATUS_DELAYED: 'Gecikti',
+};
+
+function durumCevir(st) {
+  const tip = st?.type || {};
+  const ad = tip.name || '';
+  if (['STATUS_POSTPONED', 'STATUS_CANCELED', 'STATUS_ABANDONED'].includes(ad)) {
+    return { tip: 'iptal', etiket: DURUM_ETIKET[ad] };
+  }
+  if (tip.state === 'in') {
+    const etiket = DURUM_ETIKET[ad] || (st.displayClock && st.displayClock !== "0'" ? st.displayClock : 'Canlı');
+    return { tip: 'canli', etiket };
+  }
+  if (tip.state === 'post') return { tip: 'bitti', etiket: DURUM_ETIKET[ad] || 'MS' };
+  return { tip: 'once', etiket: '' };
+}
+
+// ---------- Dönüştürme ----------
+function takim(c) {
+  return {
+    id: c?.team?.id,
+    ad: c?.team?.displayName || c?.team?.name || '?',
+    kisa: c?.team?.shortDisplayName || c?.team?.abbreviation || '?',
+    logo: c?.team?.logo || '',
+    skor: c?.score ?? '',
+    penalti: c?.shootoutScore ?? null,
+  };
+}
+
+function macCevir(e) {
+  const ligId = Number((e.uid || '').match(/~l:(\d+)/)?.[1]);
+  const lig = ligBul(ligId);
+  if (!lig) return null;
+  const c = e.competitions?.[0] || {};
+  const evC = c.competitors?.find(x => x.homeAway === 'home') || c.competitors?.[0];
+  const depC = c.competitors?.find(x => x.homeAway === 'away') || c.competitors?.[1];
+  const ev = takim(evC), dep = takim(depC);
+  const tarih = new Date(e.date);
+  const olaylar = (c.details || [])
+    .filter(d => d.scoringPlay || d.redCard)
+    .map(d => ({
+      tur: d.scoringPlay ? 'gol' : 'kirmizi',
+      dakika: d.clock?.displayValue || '',
+      taraf: d.team?.id === ev.id ? 'ev' : 'dep',
+      oyuncu: d.athletesInvolved?.[0]?.shortName || d.athletesInvolved?.[0]?.displayName || '',
+      penalti: !!d.penaltyKick,
+      kendi: !!d.ownGoal,
+    }));
+  return {
+    id: e.id,
+    tarih: tarih.toISOString(),
+    gun: trGun(tarih),
+    saat: saatBicim.format(tarih),
+    lig,
+    ev, dep,
+    durum: durumCevir(e.status),
+    olaylar,
+    stad: c.venue?.fullName || e.venue?.displayName || '',
+  };
+}
+
+async function getir(url, deneme = 2) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (h) {
+      if (i >= deneme) throw h;
+      await new Promise(res => setTimeout(res, 600 * (i + 1)));
+    }
+  }
+}
+
+/**
+ * Verilen Türkiye günlerinin ('YYYY-MM-DD') maçlarını getirir.
+ * ESPN günleri ABD saatine göre böldüğü için her günün bir öncesi de çekilir.
+ */
+export async function maclariGetir(gunler) {
+  const istenen = new Set(gunler);
+  const espnGunleri = new Set();
+  for (const g of gunler) { espnGunleri.add(g); espnGunleri.add(gunEkle(g, -1)); }
+  const yanitlar = await Promise.all(
+    [...espnGunleri].map(g => getir(`${KAYNAK}?dates=${g.replace(/-/g, '')}`))
+  );
+  const gorulen = new Map();
+  for (const y of yanitlar) for (const e of y.events || []) {
+    if (gorulen.has(e.id)) continue;
+    const m = macCevir(e);
+    if (m && istenen.has(m.gun)) gorulen.set(e.id, m);
+  }
+  return [...gorulen.values()].sort((a, b) =>
+    a.tarih.localeCompare(b.tarih) || a.lig.sira - b.lig.sira);
+}
+
+/** Maçları lige göre gruplar (lig sırasına göre) */
+export function ligeGoreGrupla(maclar) {
+  const g = new Map();
+  for (const m of maclar) {
+    if (!g.has(m.lig.id)) g.set(m.lig.id, { lig: m.lig, maclar: [] });
+    g.get(m.lig.id).maclar.push(m);
+  }
+  return [...g.values()].sort((a, b) => a.lig.sira - b.lig.sira);
+}
+
+export const kanalYazi = lig => lig.kanal || 'Kanal bilinmiyor';
+export { LIGLER };

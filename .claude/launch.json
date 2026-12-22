@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mac-gunu",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["sunucu.mjs"],
+      "port": 5173
+    }
+  ]
+}
