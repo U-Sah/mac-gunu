@@ -105,12 +105,16 @@ function macCevir(e) {
       penalti: !!d.penaltyKick,
       kendi: !!d.ownGoal,
     }));
+  // Milli maç yayıncısı yalnızca Türkiye'nin oynadığı maçlar için geçerli
+  const kanalGecerli = !lig.sadeceTurkiye || favoriMi(ev.ad, ['Türkiye']) || favoriMi(dep.ad, ['Türkiye']);
   return {
     id: e.id,
     tarih: tarih.toISOString(),
     gun: trGun(tarih),
     saat: saatBicim.format(tarih),
     lig,
+    kanal: kanalGecerli ? lig.kanal : null,
+    dijital: kanalGecerli ? lig.dijital : null,
     ev, dep,
     durum: durumCevir(e.status),
     olaylar,
@@ -125,7 +129,8 @@ async function getir(url, deneme = 2) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return await r.json();
     } catch (h) {
-      if (i >= deneme) throw h;
+      // Tarayıcı çevrimdışıysa boşuna bekleme
+      if (i >= deneme || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw h;
       await new Promise(res => setTimeout(res, 600 * (i + 1)));
     }
   }
@@ -162,5 +167,20 @@ export function ligeGoreGrupla(maclar) {
   return [...g.values()].sort((a, b) => a.lig.sira - b.lig.sira);
 }
 
-export const kanalYazi = lig => lig.kanal || 'Kanal bilinmiyor';
+/** Maçın kanalı (maç bazında; milli maçlarda yalnızca Türkiye maçları için dolu) */
+export const kanalYazi = mac => mac.kanal || 'Kanal bilinmiyor';
+
+/** Lig başlığında gösterilecek kanal özeti */
+export const ligKanalOzeti = lig => lig.kanal ? (lig.sadeceTurkiye ? `${lig.kanal} (Türkiye maçları)` : lig.kanal) : '';
+
+/** Logo adresini, Türkiye'de erişilemeyen ESPN sunucusu yerine görsel aracıları üzerinden verir. */
+export function logoKaynaklari(url, boyut = 64) {
+  if (!url) return [];
+  const yol = url.replace(/^https?:\/\//, '');
+  return [
+    `https://wsrv.nl/?url=${encodeURIComponent(yol)}&w=${boyut}&h=${boyut}&fit=contain&output=png`,
+    `https://i0.wp.com/${yol}?w=${boyut}`,
+    url,
+  ];
+}
 export { LIGLER };

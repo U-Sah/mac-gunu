@@ -1,12 +1,19 @@
-import { LIGLER, POPULER_TAKIMLAR } from './ligler.js';
+import { LIGLER, LIG_GRUPLARI, POPULER_TAKIMLAR, ligBul } from './ligler.js';
 import {
   maclariGetir, trGun, gunEkle, gunYazi, ligeGoreGrupla, favoriMi, macFavoriMi, adNormalize, kanalYazi,
+  ligKanalOzeti, logoKaynaklari,
 } from './veri.js';
 
 // ---------- Durum ----------
-const ANAHTAR = { fav: 'macgunu.favoriler', gizli: 'macgunu.gizliLigler', bildirim: 'macgunu.golBildirimi' };
+const ANAHTAR = {
+  fav: 'macgunu.favoriler', secim: 'macgunu.ligSecimi', eskiGizli: 'macgunu.gizliLigler',
+  bildirim: 'macgunu.golBildirimi', onbellek: 'macgunu.sonVeri',
+};
 const oku = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
-const yaz = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const yaz = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+
+// Lig açık/kapalı seçimi: { ligId: true|false }. Seçim yapılmamış ligde ligler.js'teki `gizli` geçerli.
+const ligSecimi = oku(ANAHTAR.secim, null) ?? Object.fromEntries(oku(ANAHTAR.eskiGizli, []).map(id => [id, false]));
 
 const durum = {
   gorunum: (location.hash.slice(1) || 'bugun'),
@@ -15,11 +22,12 @@ const durum = {
   ligFiltre: null,            // null = tüm ligler
   maclar: new Map(),          // id -> maç (dün + 7 gün)
   favoriler: oku(ANAHTAR.fav, []),
-  gizliLigler: new Set(oku(ANAHTAR.gizli, [])),
+  ligSecimi,
   golBildirimi: oku(ANAHTAR.bildirim, false),
   acikDetay: new Set(),
   sonGuncelleme: null,
   hata: null,
+  cevrimdisi: false,
   ilkYukleme: true,
   haftaYuklendi: 0,
 };
@@ -30,7 +38,28 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 const haftaGunleri = () => [...Array(7)].map((_, i) => gunEkle(durum.bugun, i));
 const dun = () => gunEkle(durum.bugun, -1);
-const gorunurMu = m => !durum.gizliLigler.has(m.lig.id);
+const ligAcikMi = id => (id in durum.ligSecimi ? durum.ligSecimi[id] : !ligBul(id)?.gizli);
+const gorunurMu = m => ligAcikMi(m.lig.id);
+
+// ---------- Çevrimdışı için son veriyi sakla ----------
+function onbellegeYaz() {
+  const maclar = [...durum.maclar.values()].map(({ _gol, ...m }) => ({ ...m, lig: m.lig.id }));
+  yaz(ANAHTAR.onbellek, { zaman: durum.sonGuncelleme?.toISOString(), maclar });
+}
+function onbellektenOku() {
+  const k = oku(ANAHTAR.onbellek, null);
+  if (!k?.maclar?.length) return;
+  const pencere = new Set([dun(), ...haftaGunleri()]);
+  for (const m of k.maclar) {
+    const lig = ligBul(m.lig);
+    if (lig && pencere.has(m.gun)) durum.maclar.set(m.id, { ...m, lig });
+  }
+  if (durum.maclar.size) {
+    durum.sonGuncelleme = k.zaman ? new Date(k.zaman) : null;
+    durum.ilkYukleme = false;
+  }
+}
+onbellektenOku();
 const tumMaclar = () => [...durum.maclar.values()].sort((a, b) => a.tarih.localeCompare(b.tarih) || a.lig.sira - b.lig.sira);
 
 /** Bir günün maçları. Bugün için, dün başlayıp hâlâ süren maçlar da eklenir. */
@@ -57,10 +86,16 @@ async function yukle({ hafta = false } = {}) {
     const pencere = new Set([dun(), ...haftaGunleri()]);
     for (const [id, m] of durum.maclar) if (!pencere.has(m.gun)) durum.maclar.delete(id);
     durum.hata = null;
+    durum.cevrimdisi = false;
     durum.sonGuncelleme = new Date();
+    onbellegeYaz();
   } catch (h) {
     console.error(h);
-    durum.hata = 'Maç verisi alınamadı. İnternet bağlantını kontrol et; birazdan tekrar denenecek.';
+    durum.cevrimdisi = true;
+    const saat = durum.sonGuncelleme?.toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    durum.hata = durum.maclar.size && saat
+      ? `İnternet bağlantısı yok. ${saat} itibarıyla kayıtlı maçlar gösteriliyor; skorlar güncel olmayabilir.`
+      : 'Maç verisi alınamadı. İnternet bağlantını kontrol et; birazdan tekrar denenecek.';
   } finally {
     durum.ilkYukleme = false;
     btn.classList.remove('donuyor');
@@ -75,6 +110,7 @@ function planla() {
   if (document.hidden) return;
   const simdi = Date.now();
   const yakinda = tumMaclar().some(m => m.durum.tip === 'once' && Math.abs(new Date(m.tarih) - simdi) < 15 * 60 * 1000);
+  // Hata/çevrimdışı durumunda da 30 sn'de bir yeniden denenir
   const sure = (canliMaclar().length || yakinda || durum.hata) ? 30_000 : 5 * 60_000;
   zamanlayici = setTimeout(() => yukle(), sure);
 }
@@ -121,28 +157,36 @@ const rozet = l => `<span class="rozet" style="--r:${esc(l.renk)}">${esc(l.rozet
 
 /**
  * Takım logosu. Altta her zaman baş harfli rozet durur; logo yüklenirse üstüne gelir.
- * Böylece logo sunucusuna ulaşılamasa (ya da yavaş olsa) bile boş yer kalmaz.
+ * ESPN'in logo sunucusu Türkiye'de engelli olabildiği için logolar görsel aracıları üzerinden
+ * sırayla denenir (wsrv.nl → wp.com → ESPN). Hiçbiri olmazsa baş harfler kalır.
  */
-const yuklenenLogolar = new Set();
-const bozukLogolar = new Set();
+const calisanKaynak = new Map();   // ESPN logo adresi -> çalışan kaynak sırası
+const bozukLogolar = new Set();    // hiçbir kaynaktan gelmeyen logolar
 const basHarf = ad => ad.replace(/[^\p{L}\p{N} ]/gu, '').split(' ').filter(Boolean).slice(0, 2)
   .map(k => k[0]).join('').toLocaleUpperCase('tr-TR') || '?';
 function logoHtml(t, boyut = 22) {
   const harf = `<span class="harf">${esc(basHarf(t.ad).slice(0, boyut < 20 ? 1 : 2))}</span>`;
-  const img = t.logo && !bozukLogolar.has(t.logo)
-    ? `<img src="${esc(t.logo)}" alt="" width="${boyut}" height="${boyut}" class="${yuklenenLogolar.has(t.logo) ? 'yuklendi' : ''}">`
-    : '';
+  let img = '';
+  if (t.logo && !bozukLogolar.has(t.logo)) {
+    const sira = calisanKaynak.get(t.logo) ?? 0;
+    const src = logoKaynaklari(t.logo)[sira];
+    img = `<img src="${esc(src)}" alt="" width="${boyut}" height="${boyut}" decoding="async" data-logo="${esc(t.logo)}" data-sira="${sira}" class="${calisanKaynak.has(t.logo) ? 'yuklendi' : ''}">`;
+  }
   return `<span class="logo" style="--b:${boyut}px">${harf}${img}</span>`;
 }
 document.addEventListener('load', e => {
-  if (e.target.tagName === 'IMG' && e.target.parentElement?.classList.contains('logo')) {
-    yuklenenLogolar.add(e.target.src); e.target.classList.add('yuklendi');
+  const img = e.target;
+  if (img.tagName === 'IMG' && img.dataset.logo) {
+    calisanKaynak.set(img.dataset.logo, Number(img.dataset.sira)); img.classList.add('yuklendi');
   }
 }, true);
 document.addEventListener('error', e => {
-  if (e.target.tagName === 'IMG' && e.target.parentElement?.classList.contains('logo')) {
-    bozukLogolar.add(e.target.src); e.target.remove();
-  }
+  const img = e.target;
+  if (img.tagName !== 'IMG' || !img.dataset.logo) return;
+  const sonraki = Number(img.dataset.sira) + 1;
+  const kaynaklar = logoKaynaklari(img.dataset.logo);
+  if (sonraki < kaynaklar.length) { img.dataset.sira = sonraki; img.src = kaynaklar[sonraki]; }
+  else { bozukLogolar.add(img.dataset.logo); img.remove(); }
 }, true);
 
 /** Listede kısa ad (Tottenham, Man United), detayda tam ad gösterilir. */
@@ -167,7 +211,7 @@ function macHtml(m) {
   }
   const gol = m._gol && Date.now() - m._gol < 6000 ? 'gol' : '';
   const acik = durum.acikDetay.has(m.id);
-  const kanalSinif = m.lig.kanal ? 'tv' : 'tv bilinmiyor';
+  const kanalSinif = m.kanal ? 'tv' : 'tv bilinmiyor';
   return `
   <article class="mac ${m.durum.tip} ${fav ? 'favori' : ''} ${gol}" data-id="${esc(m.id)}">
     <button class="mac-ozet" aria-expanded="${acik}" data-ac="${esc(m.id)}">
@@ -176,7 +220,7 @@ function macHtml(m) {
       <div class="skor ev ${evS}">${skorYazi(m.ev, m)}</div>
       <div class="skor dep ${depS}">${skorYazi(m.dep, m)}</div>
       ${takimHucre(m.dep, 'dep', m, depS)}
-      <div class="kanal"><span class="${kanalSinif}">📺 ${esc(kanalYazi(m.lig))}</span></div>
+      <div class="kanal"><span class="${kanalSinif}">📺 ${esc(kanalYazi(m))}</span></div>
     </button>
     ${acik ? detayHtml(m) : ''}
   </article>`;
@@ -190,7 +234,7 @@ function detayHtml(m) {
   const bilgi = [
     m.durum.tip !== 'once' ? `🕒 ${esc(m.saat)}` : `📅 ${esc(gunYazi(m.gun, { day: 'numeric', month: 'long', weekday: 'long' }))}`,
     m.stad ? `🏟️ ${esc(m.stad)}` : '',
-    m.lig.dijital ? `🌐 ${esc(m.lig.dijital)}` : '',
+    m.dijital ? `🌐 ${esc(m.dijital)}` : '',
   ].filter(Boolean).map(s => `<span>${s}</span>`).join('');
   const favBtn = t => {
     const secili = favoriMi(t.ad, durum.favoriler);
@@ -216,7 +260,7 @@ function listeHtml(maclar, { favoriAyri = true } = {}) {
     if (fav.length) html += grupHtml('Favorilerin', fav, { sinif: 'favori-bolum', bayrak: '★' });
   }
   for (const g of ligeGoreGrupla(kalan)) {
-    html += grupHtml(g.lig.ad, g.maclar, { bayrak: rozet(g.lig), kanalOzet: g.lig.kanal ? `📺 ${g.lig.kanal}` : '' });
+    html += grupHtml(g.lig.ad, g.maclar, { bayrak: rozet(g.lig), kanalOzet: ligKanalOzeti(g.lig) ? `📺 ${ligKanalOzeti(g.lig)}` : '' });
   }
   return html;
 }
@@ -288,11 +332,13 @@ function cizAyarlar() {
     <div>
       <section class="kart">
         <h2>🏆 Gösterilen ligler ve kanallar</h2>
-        <p>İşaretini kaldırdığın ligler listede görünmez. Kanallar 2026-27 sezonu yayıncılarıdır.</p>
-        <div class="lig-anahtarlari">${LIGLER.map(l => `
-          <label class="anahtar"><input type="checkbox" data-lig="${l.id}" ${durum.gizliLigler.has(l.id) ? '' : 'checked'}>
-            <span>${rozet(l)} ${esc(l.ad)}</span><span class="kanal-k">${esc(l.kanal || 'Kanal bilinmiyor')}${l.dijital ? `<br>${esc(l.dijital)}` : ''}</span></label>`).join('')}
-        </div>
+        <p>İşaretini kaldırdığın ligler listede görünmez. Kanallar 2026-27 sezonu yayıncılarıdır; milli maçlarda kanal yalnızca Türkiye'nin maçları için geçerlidir.</p>
+        ${LIG_GRUPLARI.map(grup => `
+        <div class="lig-grup-baslik">${esc(grup)}</div>
+        <div class="lig-anahtarlari">${LIGLER.filter(l => l.grup === grup).map(l => `
+          <label class="anahtar"><input type="checkbox" data-lig="${l.id}" ${ligAcikMi(l.id) ? 'checked' : ''}>
+            <span>${rozet(l)} ${esc(l.ad)}</span><span class="kanal-k">${esc(ligKanalOzeti(l) || 'Kanal bilinmiyor')}${l.dijital ? `<br>${esc(l.dijital)}` : ''}</span></label>`).join('')}
+        </div>`).join('')}
       </section>
     </div>
   </div>`;
@@ -367,12 +413,12 @@ function ciz() {
   $('#yan-ligler').innerHTML = filtreGoster
     ? `<button class="yan-lig ${durum.ligFiltre ? '' : 'aktif'}" data-lig-filtre="">⚽ Tüm ligler <span class="sayi">${toplam}</span></button>` +
       ligListesi.map(l => `<button class="yan-lig ${durum.ligFiltre === l.id ? 'aktif' : ''}" data-lig-filtre="${l.id}">${rozet(l)} ${esc(l.ad)} <span class="sayi">${sayac.get(l.id)}</span></button>`).join('')
-    : LIGLER.filter(l => !durum.gizliLigler.has(l.id)).map(l => `<div class="yan-lig">${rozet(l)} ${esc(l.ad)}</div>`).join('');
+    : LIGLER.filter(l => ligAcikMi(l.id)).map(l => `<div class="yan-lig">${rozet(l)} ${esc(l.ad)}</div>`).join('');
 
   // İçerik
   const icerik = $('#icerik');
   let html = '';
-  if (durum.hata) html += `<div class="hata">⚠️ ${esc(durum.hata)}</div>`;
+  if (durum.hata) html += `<div class="hata ${durum.cevrimdisi && durum.maclar.size ? 'cevrimdisi' : ''}">${durum.cevrimdisi && durum.maclar.size ? '📴' : '⚠️'} ${esc(durum.hata)}</div>`;
   if (durum.ilkYukleme) html += '<div class="yukleniyor"><span></span><span></span><span></span></div>';
   else html += { bugun: cizBugun, hafta: cizHafta, favoriler: cizFavoriler, ayarlar: cizAyarlar }[g]();
   // Ayarlar'da arama kutusuna yazarken içerik yeniden çizilmesin
@@ -441,8 +487,8 @@ document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.lig) {
     const id = Number(t.dataset.lig);
-    t.checked ? durum.gizliLigler.delete(id) : durum.gizliLigler.add(id);
-    yaz(ANAHTAR.gizli, [...durum.gizliLigler]);
+    durum.ligSecimi[id] = t.checked;
+    yaz(ANAHTAR.secim, durum.ligSecimi);
     ciz();
   }
   if (t.id === 'gol-bildirim') {
@@ -463,6 +509,8 @@ document.addEventListener('keydown', e => {
   }
 });
 
+// Bağlantı geri gelince beklemeden yenile
+window.addEventListener('online', () => yukle());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) clearTimeout(zamanlayici);
   else yukle();

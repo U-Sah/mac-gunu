@@ -58,9 +58,16 @@ böyle bir uyarı maili gelirse Actions sekmesinden tekrar etkinleştirmen yeter
 
 - Veri ESPN'in herkese açık skor servisinden gelir (anahtar gerekmez). Bu serviste Türk liglerinden
   yalnızca **Süper Lig** var; 1. Lig ve Türkiye Kupası yok.
+- 52 lig/kupa takip edilir (Avrupa kupaları ve elemeleri, milli maçlar, 5 büyük lig, diğer Avrupa
+  ligleri, kupalar/süper kupalar, Suudi, MLS, Brezilya, Arjantin, Asya...). Bazıları (Avusturya,
+  Danimarka, Meksika, Japonya) başlangıçta kapalıdır; Ayarlar'dan açılır.
 - Kanal bilgisi **lig bazlıdır** (2026-27 sezonu yayıncıları). "beIN Sports 1 mi 2 mi" gibi maç bazlı
-  ayrıntı yoktur. Milli maçlar, Uluslar Ligi ve Carabao Cup için yayıncı doğrulanamadığından
-  "Kanal bilinmiyor" yazar; `web/ligler.js` içinden ekleyebilirsin.
+  ayrıntı yoktur. Milli maç kanalı (ATV / A Spor) yalnızca Türkiye'nin maçlarında gösterilir.
+  Yayıncısı doğrulanamayan ligler için "Kanal bilinmiyor" yazar; `web/ligler.js` içinden ekleyebilirsin.
+- Takım logoları ESPN'den gelir; ESPN'in logo sunucusu Türkiye'de erişilemeyebildiği için wsrv.nl
+  görsel aracısı üzerinden alınır (o da olmazsa takımın baş harfleri gösterilir).
+- İnternet yokken uygulama açılır ve son yüklenen maç listesini (logolarla) "güncel olmayabilir"
+  uyarısıyla gösterir; bağlantı gelince kendiliğinden yenilenir.
 
 ## Dosyalar
 

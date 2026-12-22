@@ -10,7 +10,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { maclariGetir, trGun, gunEkle, gunYazi, ligeGoreGrupla, macFavoriMi, favoriMi } from '../web/veri.js';
+import { maclariGetir, trGun, gunEkle, gunYazi, ligeGoreGrupla, macFavoriMi, favoriMi, ligKanalOzeti } from '../web/veri.js';
 
 const KOK = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const onizleme = process.argv.includes('--onizleme');
@@ -20,7 +20,9 @@ const favoriler = ayarlar.favoriTakimlar || [];
 
 const bugun = trGun();
 const dun = gunEkle(bugun, -1);
-const [bugunMaclar, dunMaclar] = await Promise.all([maclariGetir([bugun]), maclariGetir([dun])]);
+const [tumBugun, dunMaclar] = await Promise.all([maclariGetir([bugun]), maclariGetir([dun])]);
+// Varsayılan olarak kapalı ligler mailde yer almaz; ama favori takımın maçıysa gösterilir
+const bugunMaclar = tumBugun.filter(m => !m.lig.gizli || macFavoriMi(m, favoriler));
 const dunFavori = dunMaclar.filter(m => m.durum.tip === 'bitti' && macFavoriMi(m, favoriler));
 
 // ---------- HTML ----------
@@ -38,8 +40,8 @@ function satir(m, ilk, { sonuc = false } = {}) {
   const zaman = m.durum.tip === 'iptal' ? esc(m.durum.etiket) : esc(m.saat);
   const sag = sonuc
     ? `<span style="color:${R.soluk};font-size:12px">${esc(m.lig.ad)}</span>`
-    : m.lig.kanal
-      ? `<span style="display:inline-block;padding:2px 8px;border-radius:6px;background:#e7f6ee;color:${R.yesil};font-weight:600;font-size:12px;white-space:nowrap">${esc(m.lig.kanal)}</span>`
+    : m.kanal
+      ? `<span style="display:inline-block;padding:2px 8px;border-radius:6px;background:#e7f6ee;color:${R.yesil};font-weight:600;font-size:12px;white-space:nowrap">${esc(m.kanal)}</span>`
       : `<span style="color:#9aaba2;font-size:12px">Kanal bilinmiyor</span>`;
   return `<tr>
     <td style="${td}padding-left:14px;color:${R.soluk};width:48px;white-space:nowrap">${zaman}</td>
@@ -68,7 +70,7 @@ let govde = '';
 if (favoriBugun.length) govde += blok('★ Favorilerin bugün', favoriBugun, { renk: R.altin });
 if (bugunMaclar.length) {
   for (const g of ligeGoreGrupla(bugunMaclar)) {
-    govde += blok(`${g.lig.bayrak} ${esc(g.lig.ad)}`, g.maclar, { alt: g.lig.dijital ? `İnternet: ${g.lig.dijital}` : '' });
+    govde += blok(esc(g.lig.ad), g.maclar, { alt: g.lig.dijital && !g.lig.sadeceTurkiye ? `İnternet: ${g.lig.dijital}` : '' });
   }
 } else {
   govde += `<tr><td style="padding:18px 0 0"></td></tr><tr><td style="padding:28px 16px;text-align:center;background:${R.kart};border:1px solid ${R.cizgi};border-radius:12px">
@@ -103,8 +105,8 @@ const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta n
 const metin = [
   `MAÇ GÜNÜ — ${tarihYazi}`, '',
   ...(bugunMaclar.length ? ligeGoreGrupla(bugunMaclar).flatMap(g => [
-    `${g.lig.ad} (${g.lig.kanal || 'kanal bilinmiyor'})`,
-    ...g.maclar.map(m => `  ${m.saat}  ${m.ev.ad} - ${m.dep.ad}${macFavoriMi(m, favoriler) ? '  ★' : ''}`), '',
+    `${g.lig.ad} (${ligKanalOzeti(g.lig) || 'kanal bilinmiyor'})`,
+    ...g.maclar.map(m => `  ${m.saat}  ${m.ev.ad} - ${m.dep.ad}${m.kanal && g.lig.sadeceTurkiye ? `  [${m.kanal}]` : ''}${macFavoriMi(m, favoriler) ? '  ★' : ''}`), '',
   ]) : ['Bugün maç yok.']),
 ].join('\n');
 
