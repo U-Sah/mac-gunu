@@ -3,20 +3,32 @@
 const { app, BrowserWindow, protocol, net, shell, Menu, session } = require('electron');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const fs = require('node:fs');
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'app',
   privileges: { standard: true, secure: true, supportFetchAPI: true, allowServiceWorkers: true, corsEnabled: true },
 }]);
 
-// ESPN, tarayıcı kimliğinde "Electron" geçen istekleri reddediyor (403): standart Chrome kimliği kullan
-// (AppleWebKit, Chrome ve Safari dışındaki "Ad/sürüm" parçaları — Electron/xx, MaçGünü/1.0.0 — çıkarılır)
+// Genel tarayıcı kimliği: "Electron/xx" ve "MaçGünü/x" parçaları çıkarılır (logo sunucuları vb. için standart Chrome)
 app.userAgentFallback = app.userAgentFallback.replace(/\s(?!(?:AppleWebKit|Chrome|Safari)\/)[^\s()]+\/[\d.]+(?=\s|$)/g, '');
+// ESPN (Akamai) ise uygulama normal açıldığında "Chrome" kimliğiyle gelen istekleri bot sayıp 403 ile reddediyor.
+// Bu yüzden ESPN isteklerinde uygulama kendini açıkça tanıtır ve tarayıcıya özgü başlıklar gönderilmez.
+const ESPN_KIMLIK = `MacGunu/${app.getVersion()} (Windows; masaustu uygulamasi)`;
 
 const KOK = path.join(__dirname, 'web');
 const ADRES = 'app://mac-gunu/';
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+// Tanı günlüğü: %APPDATA%\Maç Günü\gunluk.txt (ESPN istek sonuçları ve sayfa hataları)
+let gunlukYolu = null;
+function gunluk(metin) {
+  try {
+    gunlukYolu ??= path.join(app.getPath('userData'), 'gunluk.txt');
+    fs.appendFileSync(gunlukYolu, `${new Date().toISOString()} ${metin}\n`);
+  } catch {}
+}
 
 let pencere = null;
 function pencereAc() {
@@ -39,6 +51,8 @@ function pencereAc() {
     if (g.key === 'F5' || (g.control && g.key.toLowerCase() === 'r')) { pencere.webContents.reload(); e.preventDefault(); }
     if (g.control && g.shift && g.key.toLowerCase() === 'i') pencere.webContents.toggleDevTools();
   });
+  pencere.webContents.on('console-message', (e) => { if (e.level === 'warning' || e.level === 'error') gunluk(`SAYFA ${e.level}: ${e.message}`); });
+  pencere.webContents.on('render-process-gone', (_e, d) => gunluk(`SAYFA ÇÖKTÜ: ${d.reason}`));
   pencere.loadURL(ADRES + 'index.html#bugun');
   pencere.on('closed', () => { pencere = null; });
 }
@@ -51,6 +65,26 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  try { const yol = path.join(app.getPath('userData'), 'gunluk.txt'); if (fs.statSync(yol).size > 256 * 1024) fs.rmSync(yol); } catch {}
+  gunluk(`--- Maç Günü ${app.getVersion()} açıldı · ${process.platform} ${require('node:os').release()} · UA: ${app.userAgentFallback}`);
+  const espn = { urls: ['https://site.api.espn.com/*'] };
+  session.defaultSession.webRequest.onBeforeSendHeaders(espn, (d, cevap) => {
+    const b = {};
+    for (const [k, v] of Object.entries(d.requestHeaders)) if (!/^(sec-ch-ua|sec-fetch-|user-agent$)/i.test(k)) b[k] = v;
+    b['User-Agent'] = ESPN_KIMLIK;
+    cevap({ requestHeaders: b });
+  });
+  session.defaultSession.webRequest.onCompleted(espn, d => { if (d.statusCode !== 200) gunluk(`ESPN ${d.statusCode} ${d.url}`); else gunluk(`ESPN 200 ${d.url.slice(-14)}`); });
+  session.defaultSession.webRequest.onHeadersReceived(espn, (d, cevap) => {
+    if (d.statusCode !== 200) {
+      const b = d.responseHeaders || {};
+      const al = k => (Object.entries(b).find(([x]) => x.toLowerCase() === k) || [, ['-']])[1][0];
+      gunluk(`ESPN yanıtı ${d.statusCode} · sunucu: ${al('server')} · tür: ${al('content-type')} · ${d.url.slice(-14)}`);
+    }
+    cevap({});
+  });
+  session.defaultSession.webRequest.onErrorOccurred(espn, d => gunluk(`ESPN HATA ${d.error} ${d.url}`));
+  session.defaultSession.resolveProxy('https://site.api.espn.com/').then(p => gunluk(`Vekil sunucu: ${p}`)).catch(() => {});
   protocol.handle('app', istek => {
     let yol = decodeURIComponent(new URL(istek.url).pathname);
     if (yol.endsWith('/')) yol += 'index.html';
