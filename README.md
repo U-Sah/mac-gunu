@@ -58,9 +58,10 @@ böyle bir uyarı maili gelirse Actions sekmesinden tekrar etkinleştirmen yeter
 
 - Veri ESPN'in herkese açık skor servisinden gelir (anahtar gerekmez). Bu serviste Türk liglerinden
   yalnızca **Süper Lig** var; 1. Lig ve Türkiye Kupası yok.
-- 52 lig/kupa takip edilir (Avrupa kupaları ve elemeleri, milli maçlar, 5 büyük lig, diğer Avrupa
-  ligleri, kupalar/süper kupalar, Suudi, MLS, Brezilya, Arjantin, Asya...). Bazıları (Avusturya,
-  Danimarka, Meksika, Japonya) başlangıçta kapalıdır; Ayarlar'dan açılır.
+- ESPN'in takip ettiği 220 lig/kupanın tamamı listelenir. 52'si kanal bilgisiyle gruplanmıştır; kalan 168'i
+  "Diğer ligler ve kupalar" ile "Kadın, genç ve hazırlık maçları" gruplarındadır (yayıncısı bilinmiyor,
+  `web/espn-ligler.js`). Avusturya, Danimarka, Meksika ve Japonya başlangıçta kapalıdır; her şey Ayarlar'dan
+  tek tek ya da grup halinde açılıp kapatılır.
 - Kanal bilgisi **lig bazlıdır** (2026-27 sezonu yayıncıları). "beIN Sports 1 mi 2 mi" gibi maç bazlı
   ayrıntı yoktur. Milli maç kanalı (ATV / A Spor) yalnızca Türkiye'nin maçlarında gösterilir.
   Yayıncısı doğrulanamayan ligler için "Kanal bilinmiyor" yazar; `web/ligler.js` içinden ekleyebilirsin.
@@ -78,6 +79,7 @@ web/            Uygulama (GitHub Pages bu klasörü yayınlar)
   app.js        Arayüz, canlı yenileme, favoriler
   veri.js       Maç verisini çeker ve çevirir (uygulama + mail ortak)
   ligler.js     Ligler ve Türkiye yayıncıları  ← kanalları buradan düzenle
+  espn-ligler.js  ESPN'deki diğer tüm ligler (yayıncısı bilinmeyenler)
 mail/gonder.mjs Sabah maili
 ayarlar.json    Mail için favori takımlar
 .github/workflows/  Sabah maili zamanlayıcısı + otomatik yayınlama

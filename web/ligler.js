@@ -28,6 +28,8 @@ const ROZET = {
   'conmebol.libertadores': ['LIB', '#a16207'], 'fifa.intercontinental_cup': ['KTK', '#334155'], 'fifa.cwc': ['DKK', '#334155'],
 };
 
+import { DIGER_LIGLER } from './espn-ligler.js';
+
 const L = (grup, liste) => liste.map(l => ({ grup, ...l }));
 export const LIGLER = [
   ...L('Türkiye ve Avrupa kupaları', [
@@ -58,23 +60,23 @@ export const LIGLER = [
     { id: 715,   kod: 'por.1', ad: 'Portekiz Ligi',       kanal: 'beIN Sports',       dijital: 'beIN Connect · TOD' },
     { id: 735,   kod: 'sco.1', ad: 'İskoçya Premiership', kanal: 'S Sport',           dijital: 'S Sport Plus' },
     { id: 3901,  kod: 'bel.1', ad: 'Belçika Pro Lig',     kanal: 'S Sport Plus',      dijital: 'S Sport Plus' },
-    { id: 3914,  kod: 'eng.2', ad: 'İngiltere Championship', kanal: null, dijital: null },
-    { id: 3927,  kod: 'ger.2', ad: 'Almanya 2. Bundesliga',  kanal: null, dijital: null },
+    { id: 3914,  kod: 'eng.2', ad: 'İngiltere Championship', kanal: 'S Sport Plus', dijital: 'S Sport Plus' },
+    { id: 3927,  kod: 'ger.2', ad: 'Almanya 2. Bundesliga',  kanal: 'S Sport / S Sport Plus', dijital: 'S Sport Plus' },
     { id: 3955,  kod: 'gre.1', ad: 'Yunanistan Süper Lig',   kanal: null, dijital: null },
     { id: 3907,  kod: 'aut.1', ad: 'Avusturya Bundesliga',   kanal: null, dijital: null, gizli: true },
     { id: 3913,  kod: 'den.1', ad: 'Danimarka Süper Lig',    kanal: null, dijital: null, gizli: true },
   ]),
   ...L('Kupalar ve süper kupalar', [
     { id: 3918,  kod: 'eng.fa',              ad: 'FA Cup',                 kanal: 'TRT Spor', dijital: 'tabii' },
-    { id: 3920,  kod: 'eng.league_cup',      ad: 'Carabao Cup',            kanal: null,       dijital: null },
+    { id: 3920,  kod: 'eng.league_cup',      ad: 'Carabao Cup',            kanal: 'beIN Sports / S Sport Plus', dijital: null },
     { id: 3951,  kod: 'esp.copa_del_rey',    ad: 'İspanya Kral Kupası',    kanal: 'HT Spor',  dijital: null },
     { id: 3956,  kod: 'ita.coppa_italia',    ad: 'İtalya Kupası',          kanal: 'TRT Spor', dijital: 'tabii' },
-    { id: 3954,  kod: 'ger.dfb_pokal',       ad: 'Almanya Kupası',         kanal: null,       dijital: null },
-    { id: 3952,  kod: 'fra.coupe_de_france', ad: 'Fransa Kupası',          kanal: null,       dijital: null },
+    { id: 3954,  kod: 'ger.dfb_pokal',       ad: 'Almanya Kupası',         kanal: 'S Sport Plus', dijital: 'S Sport Plus' },
+    { id: 3952,  kod: 'fra.coupe_de_france', ad: 'Fransa Kupası',          kanal: 'beIN Sports', dijital: 'beIN Connect · TOD' },
     { id: 20922, kod: 'por.taca.portugal',   ad: 'Portekiz Kupası',        kanal: null,       dijital: null },
     { id: 3957,  kod: 'ned.cup',             ad: 'Hollanda Kupası',        kanal: null,       dijital: null },
     { id: 8102,  kod: 'esp.super_cup',       ad: 'İspanya Süper Kupası',   kanal: 'HT Spor (şifresiz)', dijital: null },
-    { id: 8103,  kod: 'ita.super_cup',       ad: 'İtalya Süper Kupası',    kanal: null,       dijital: null },
+    { id: 8103,  kod: 'ita.super_cup',       ad: 'İtalya Süper Kupası',    kanal: 'S Sport Plus', dijital: 'S Sport Plus' },
     { id: 8357,  kod: 'fra.super_cup',       ad: 'Fransa Süper Kupası',    kanal: null,       dijital: null },
     { id: 8101,  kod: 'ger.super_cup',       ad: 'Almanya Süper Kupası',   kanal: null,       dijital: null },
     { id: 5329,  kod: 'eng.charity',         ad: 'Community Shield',       kanal: null,       dijital: null },
@@ -88,16 +90,25 @@ export const LIGLER = [
     { id: 20219, kod: 'afc.asian.cup',         ad: 'Asya Kupası',            kanal: 'D-Smart',          dijital: 'D-Smart GO' },
     { id: 3902,  kod: 'afc.champions',         ad: 'Asya Şampiyonlar Ligi',  kanal: 'D-Smart',          dijital: 'D-Smart GO' },
     { id: 3908,  kod: 'caf.nations',           ad: 'Afrika Uluslar Kupası',  kanal: null,               dijital: null },
-    { id: 783,   kod: 'conmebol.libertadores', ad: 'Copa Libertadores',      kanal: null,               dijital: null },
+    { id: 783,   kod: 'conmebol.libertadores', ad: 'Copa Libertadores',      kanal: 'S Sport / S Sport Plus', dijital: 'S Sport Plus' },
     { id: 22902, kod: 'fifa.intercontinental_cup', ad: 'FIFA Kıtalararası Kupa', kanal: null,           dijital: null },
     { id: 5501,  kod: 'fifa.cwc',              ad: 'FIFA Kulüpler Dünya Kupası', kanal: null,           dijital: null },
     { id: 760,   kod: 'mex.1',                 ad: 'Meksika Liga MX',        kanal: null,               dijital: null, gizli: true },
     { id: 750,   kod: 'jpn.1',                 ad: 'Japonya J.League',       kanal: null,               dijital: null, gizli: true },
   ]),
-].map((l, i) => ({ ...l, sira: i, rozet: ROZET[l.kod]?.[0] || '⚽', renk: ROZET[l.kod]?.[1] || '#334155' }));
+  // ESPN'deki diğer tüm ligler: yayıncısı bilinmiyor ama maçları listede görünür
+  ...DIGER_LIGLER.filter(d => !d[3]).map(([id, kod, ad]) => ({ grup: 'Diğer ligler ve kupalar', id, kod, ad, kanal: null, dijital: null, diger: true })),
+  ...DIGER_LIGLER.filter(d => d[3]).map(([id, kod, ad]) => ({ grup: 'Kadın, genç ve hazırlık maçları', id, kod, ad, kanal: null, dijital: null, diger: true })),
+].map((l, i) => ({ ...l, sira: i, rozet: ROZET[l.kod]?.[0] || (l.diger && l.kod ? l.kod.split('.')[0].toUpperCase().slice(0, 4) : '⚽'), renk: ROZET[l.kod]?.[1] || '#334155' }));
 
 const ID_INDEKS = new Map(LIGLER.map(l => [l.id, l]));
-export const ligBul = id => ID_INDEKS.get(Number(id)) || null;
+// ESPN yeni bir lig eklerse o maçlar da kaybolmasın
+export const ligBul = id => {
+  id = Number(id);
+  if (!id) return null;
+  if (!ID_INDEKS.has(id)) ID_INDEKS.set(id, { grup: 'Diğer ligler ve kupalar', id, kod: '', ad: 'Diğer maçlar', kanal: null, dijital: null, diger: true, sira: 9999, rozet: '⚽', renk: '#334155' });
+  return ID_INDEKS.get(id);
+};
 export const LIG_GRUPLARI = [...new Set(LIGLER.map(l => l.grup))];
 
 // Uygulamada tek tıkla eklenebilecek takımlar

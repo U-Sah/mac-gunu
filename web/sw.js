@@ -1,8 +1,8 @@
 // Uygulama dosyalarını ve takım logolarını önbelleğe alır; maç verisi her zaman internetten gelir
 // (son veri uygulama tarafından ayrıca saklanır, böylece internet yokken de liste görünür).
-const SURUM = 'macgunu-v2';
+const SURUM = 'macgunu-v3';
 const LOGO_ONBELLEK = 'macgunu-logolar-v1';
-const DOSYALAR = ['./', 'index.html', 'styles.css', 'app.js', 'veri.js', 'ligler.js', 'ikon.svg', 'ikon-192.png', 'ikon-512.png', 'manifest.webmanifest'];
+const DOSYALAR = ['./', 'index.html', 'styles.css', 'app.js', 'veri.js', 'ligler.js', 'espn-ligler.js', 'ikon.svg', 'ikon-192.png', 'ikon-512.png', 'manifest.webmanifest'];
 const LOGO_SUNUCULARI = ['wsrv.nl', 'i0.wp.com', 'a.espncdn.com'];
 const LOGO_SINIRI = 600;
 

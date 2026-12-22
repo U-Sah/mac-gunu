@@ -39,6 +39,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const haftaGunleri = () => [...Array(7)].map((_, i) => gunEkle(durum.bugun, i));
 const dun = () => gunEkle(durum.bugun, -1);
 const ligAcikMi = id => (id in durum.ligSecimi ? durum.ligSecimi[id] : !ligBul(id)?.gizli);
+const acikGruplar = new Set();   // Ayarlar'da açılmış kalabalık lig grupları
 const gorunurMu = m => ligAcikMi(m.lig.id);
 
 // ---------- Çevrimdışı için son veriyi sakla ----------
@@ -332,13 +333,20 @@ function cizAyarlar() {
     <div>
       <section class="kart">
         <h2>🏆 Gösterilen ligler ve kanallar</h2>
-        <p>İşaretini kaldırdığın ligler listede görünmez. Kanallar 2026-27 sezonu yayıncılarıdır; milli maçlarda kanal yalnızca Türkiye'nin maçları için geçerlidir.</p>
-        ${LIG_GRUPLARI.map(grup => `
-        <div class="lig-grup-baslik">${esc(grup)}</div>
-        <div class="lig-anahtarlari">${LIGLER.filter(l => l.grup === grup).map(l => `
+        <p>İşaretini kaldırdığın ligler listede görünmez. Kanallar 2026-27 sezonu yayıncılarıdır; milli maçlarda kanal yalnızca Türkiye'nin maçları için geçerlidir. Son iki gruptaki liglerin Türkiye yayıncısı bilinmiyor.</p>
+        ${LIG_GRUPLARI.map(grup => {
+          const ligler = LIGLER.filter(l => l.grup === grup);
+          const acik = ligler.filter(l => ligAcikMi(l.id)).length;
+          const kalabalik = ligler.length > 20;
+          return `
+        <details class="lig-grup" data-grup="${esc(grup)}" ${!kalabalik || acikGruplar.has(grup) ? 'open' : ''}>
+        <summary class="lig-grup-baslik">${esc(grup)} <span class="sayi">${acik}/${ligler.length}</span>
+          <button class="mini-dugme" data-grup-ac="${esc(grup)}" data-deger="${acik < ligler.length ? 1 : 0}">${acik < ligler.length ? 'Tümünü aç' : 'Tümünü kapat'}</button></summary>
+        <div class="lig-anahtarlari">${ligler.map(l => `
           <label class="anahtar"><input type="checkbox" data-lig="${l.id}" ${ligAcikMi(l.id) ? 'checked' : ''}>
             <span>${rozet(l)} ${esc(l.ad)}</span><span class="kanal-k">${esc(ligKanalOzeti(l) || 'Kanal bilinmiyor')}${l.dijital ? `<br>${esc(l.dijital)}` : ''}</span></label>`).join('')}
-        </div>`).join('')}
+        </div></details>`;
+        }).join('')}
       </section>
     </div>
   </div>`;
@@ -413,7 +421,8 @@ function ciz() {
   $('#yan-ligler').innerHTML = filtreGoster
     ? `<button class="yan-lig ${durum.ligFiltre ? '' : 'aktif'}" data-lig-filtre="">⚽ Tüm ligler <span class="sayi">${toplam}</span></button>` +
       ligListesi.map(l => `<button class="yan-lig ${durum.ligFiltre === l.id ? 'aktif' : ''}" data-lig-filtre="${l.id}">${rozet(l)} ${esc(l.ad)} <span class="sayi">${sayac.get(l.id)}</span></button>`).join('')
-    : LIGLER.filter(l => ligAcikMi(l.id)).map(l => `<div class="yan-lig">${rozet(l)} ${esc(l.ad)}</div>`).join('');
+    : LIGLER.filter(l => !l.diger && ligAcikMi(l.id)).map(l => `<div class="yan-lig">${rozet(l)} ${esc(l.ad)}</div>`).join('')
+      + (() => { const n = LIGLER.filter(l => l.diger && ligAcikMi(l.id)).length; return n ? `<div class="yan-lig soluk">+ ${n} diğer lig</div>` : ''; })();
 
   // İçerik
   const icerik = $('#icerik');
@@ -458,6 +467,13 @@ function favoriDegistir(ad) {
 document.addEventListener('click', async e => {
   const t = e.target.closest('button, input');
   if (!t) return;
+  if (t.dataset.grupAc !== undefined) {
+    e.preventDefault();
+    const ac = t.dataset.deger === '1';
+    for (const l of LIGLER) if (l.grup === t.dataset.grupAc) durum.ligSecimi[l.id] = ac;
+    yaz(ANAHTAR.secim, durum.ligSecimi);
+    return ciz();
+  }
   if (t.dataset.gorunum) return gorunumDegistir(t.dataset.gorunum);
   if (t.dataset.git) return gorunumDegistir(t.dataset.git);
   if (t.dataset.fav) { e.stopPropagation(); return favoriDegistir(t.dataset.fav); }
@@ -527,3 +543,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 ciz();
 yukle({ hafta: true });
+
+document.addEventListener('toggle', e => {
+  const d = e.target;
+  if (d.matches?.('details.lig-grup')) d.open ? acikGruplar.add(d.dataset.grup) : acikGruplar.delete(d.dataset.grup);
+}, true);
