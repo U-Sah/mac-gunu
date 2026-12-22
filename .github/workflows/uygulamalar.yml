@@ -11,7 +11,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -39,6 +39,34 @@ jobs:
           name: android-apk
           path: mobil/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      # ---- Emülatörde deneme: APK geçici bir test anahtarıyla imzalanıp açılır, maçların geldiği kontrol edilir ----
+      - name: KVM'i aç
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test için imzala
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          keytool -genkeypair -keystore test.jks -storepass testtest -keypass testtest -alias test -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Test"
+          "$BT/zipalign" -f -p 4 mobil/android/app/build/outputs/apk/release/app-release-unsigned.apk hizali.apk
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:testtest --out test-imzali.apk hizali.apk
+      - name: Emülatörde aç ve maçları kontrol et
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/android-dene.sh test-imzali.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-deneme
+          path: deneme/
+          if-no-files-found: ignore
 
   windows:
     runs-on: windows-latest

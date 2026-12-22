@@ -170,3 +170,38 @@ test('hata nedenleri anlaşılır yazılır', () => {
   assert.equal(hataNedeni(Object.assign(new Error('x'), { name: 'TimeoutError' })), 'ESPN zaman aşımına uğradı');
   assert.equal(hataNedeni(new TypeError('Failed to fetch')), 'bağlantı kurulamadı');
 });
+
+test('Android uygulamasında istekler WebView yerine yerel HTTP ile ve uygulama kimliğiyle yapılır', async () => {
+  yanitlar = { '20261222': [olay(60, 700, '2026-12-22T15:00Z', ONCE, ['A', ''], ['B', ''])] };
+  const yerel = [];
+  globalThis.fetch = async () => { throw new Error('WebView fetch kullanılmamalı'); };
+  globalThis.window = {
+    Capacitor: {
+      isNativePlatform: () => true,
+      nativePromise: async (eklenti, yontem, o) => {
+        yerel.push({ eklenti, yontem, o });
+        const gun = new URL(o.url).searchParams.get('dates');
+        return { status: 200, headers: {}, data: { events: yanitlar[gun] || [] } };
+      },
+    },
+  };
+  try {
+    const m = await maclariGetir(['2026-12-22']);
+    assert.deepEqual(m.map(x => x.id), ['60']);
+    assert.equal(yerel.length, 2);                         // 21 ve 22 Aralık ESPN dosyaları
+    assert.equal(yerel[0].eklenti, 'CapacitorHttp');
+    assert.equal(yerel[0].yontem, 'request');
+    assert.match(yerel[0].o.headers['User-Agent'], /^MacGunu\//);
+    assert.ok(yerel[0].o.connectTimeout > 0 && yerel[0].o.readTimeout > 0);
+
+    // Yerel katman 403 dönerse hata nedeni gösterilir
+    window.Capacitor.nativePromise = async () => ({ status: 403, headers: {}, data: '' });
+    await assert.rejects(maclariGetir(['2026-12-22']), e => hataNedeni(e) === 'ESPN yanıtı: HTTP 403');
+
+    // Veri metin olarak gelirse de çözülür
+    window.Capacitor.nativePromise = async () => ({ status: 200, headers: {}, data: JSON.stringify({ events: yanitlar['20261222'] }) });
+    assert.equal((await maclariGetir(['2026-12-22'])).length, 1);
+  } finally {
+    delete globalThis.window;
+  }
+});

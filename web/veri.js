@@ -123,12 +123,40 @@ function macCevir(e) {
 }
 
 const ISTEK_SURESI = 12_000;   // tek istek en fazla bu kadar beklenir
+
+/** Android uygulamasında Capacitor'ın yerel (WebView dışı) HTTP katmanı varsa onu döndürür */
+function yerelHttp() {
+  const cap = typeof window !== 'undefined' ? window.Capacitor : undefined;
+  return cap?.isNativePlatform?.() && typeof cap.nativePromise === 'function' ? cap : null;
+}
+
+/**
+ * Tek istek. Android uygulamasında istek WebView yerine Android'in kendi bağlantısıyla yapılır:
+ * ESPN'in bot koruması (Akamai) tarayıcı bileşeninden gelen istekleri reddedebiliyor; uygulama
+ * kendini açıkça tanıtınca kabul ediyor (masaüstü uygulamasındaki düzeltmeyle aynı yöntem).
+ */
+async function tekIstek(url) {
+  const cap = yerelHttp();
+  if (cap) {
+    const r = await cap.nativePromise('CapacitorHttp', 'request', {
+      url, method: 'GET', responseType: 'json',
+      headers: { 'User-Agent': 'MacGunu/1 (Android; mobil uygulama)', 'Accept': 'application/json' },
+      connectTimeout: ISTEK_SURESI, readTimeout: ISTEK_SURESI,
+    });
+    if (r.status !== 200) throw new Error('HTTP ' + r.status);
+    return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
+  }
+  // Eski tarayıcılarda AbortSignal.timeout yoksa zaman sınırı olmadan istenir
+  const sinyal = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ISTEK_SURESI) : undefined;
+  const r = await fetch(url, { cache: 'no-store', signal: sinyal });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return await r.json();
+}
+
 async function getir(url, deneme = 3) {
   for (let i = 0; ; i++) {
     try {
-      const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(ISTEK_SURESI) });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return await r.json();
+      return await tekIstek(url);
     } catch (h) {
       // Tarayıcı çevrimdışıysa boşuna bekleme
       if (i >= deneme || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw h;
@@ -143,6 +171,7 @@ export function hataNedeni(h) {
   if (/^HTTP \d+/.test(m)) return 'ESPN yanıtı: ' + m;
   if (h?.name === 'TimeoutError' || h?.name === 'AbortError') return 'ESPN zaman aşımına uğradı';
   if (h?.name === 'SyntaxError') return 'ESPN geçersiz veri gönderdi';
+  if (/timed? ?out|zaman/i.test(m)) return 'ESPN zaman aşımına uğradı';
   return 'bağlantı kurulamadı';
 }
 
