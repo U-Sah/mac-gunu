@@ -6,11 +6,26 @@ APK="$1"
 mkdir -p deneme
 adb install -r "$APK" || exit 1
 adb logcat -c
+dokun() {  # ekranda verilen özniteliği taşıyan ilk öğeye dokunur: dokun 'text="[^"]*Ayarlar"' (düğme yazıları simgeyle başlar)
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml deneme/ui.xml >/dev/null 2>&1
+  local s; s=$(grep -o "<node [^>]*$1[^>]*>" deneme/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
+  if [ -z "$s" ]; then echo "ekranda bulunamadı: $1"; return 1; fi
+  set -- $s
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  sleep 2
+}
 adb shell monkey -p io.github.usah.macgunu -c android.intent.category.LAUNCHER 1 >/dev/null
 sonuc=1
 for i in $(seq 1 12); do
   sleep 10
   adb shell uiautomator dump /sdcard/ekran.xml >/dev/null 2>&1 && adb pull /sdcard/ekran.xml deneme/ekran.xml >/dev/null 2>&1 || continue
+  # Emülatörde ara sıra sistem uygulaması "yanıt vermiyor" penceresi çıkar: kapatıp uygulamayı yeniden aç
+  if grep -q "isn't responding" deneme/ekran.xml; then
+    echo "deneme $i: sistem 'yanıt vermiyor' penceresi kapatılıyor"
+    cp deneme/ekran.xml deneme/ui.xml; dokun 'text="Close app"' || dokun 'text="Wait"' || adb shell input keyevent 4
+    adb shell monkey -p io.github.usah.macgunu -c android.intent.category.LAUNCHER 1 >/dev/null
+    continue
+  fi
   # Ekrandaki metinler (WebView içeriği erişilebilirlik ağacından okunur)
   grep -o 'text="[^"]*"' deneme/ekran.xml | sed 's/^text="//; s/"$//' | grep -v '^$' > deneme/ekran.txt || true
   saatler=$(grep -cE '^([0-2][0-9]:[0-5][0-9]|MS|İY|[0-9]+.) ' deneme/ekran.txt || true)
@@ -23,14 +38,6 @@ done
 
 # ---- Arka plan gol bildirimi: canlı oynayan bir takımı favori yap, bildirimi aç, yerel parçaların çalıştığını doğrula ----
 PAKET=io.github.usah.macgunu
-dokun() {  # ekranda verilen özniteliği taşıyan ilk öğeye dokunur: dokun 'text="[^"]*Ayarlar"' (düğme yazıları simgeyle başlar)
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml deneme/ui.xml >/dev/null 2>&1
-  local s; s=$(grep -o "<node [^>]*$1[^>]*>" deneme/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
-  if [ -z "$s" ]; then echo "ekranda bulunamadı: $1"; return 1; fi
-  set -- $s
-  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
-  sleep 2
-}
 gol=0
 if [ "$sonuc" = 0 ]; then
   GUN=$(TZ=Europe/Istanbul date +%F)
