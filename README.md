@@ -13,6 +13,7 @@ Tasarım kararları: [docs/tasarim.md](docs/tasarim.md)
 | **Canlı skor** | Maç oynanırken her 30 sn'de yenilenir, gol olunca skor yanıp söner ve bildirim çıkar |
 | **Favori takımlar** | Maça dokun → takımın yanındaki ☆'a bas ya da Ayarlar'dan ara. Favori maçları en üstte |
 | **Kanal** | Her maçın yanında Türkiye yayıncısı (beIN Sports, S Sport, TRT/tabii, HT Spor…) |
+| **Arka planda gol bildirimi** | Masaüstü ve Android uygulamasında favori takım gol atınca uygulama kapalıyken de bildirim gelir (aşağıya bak) |
 | **Sabah maili** | Her gün 09:00'da (TR) günün maç listesi ve kanalları |
 | **Telefon & PC** | Telefonda alt menü + kartlar, PC'de sol menü + geniş liste. Ana ekrana eklenebilir |
 
@@ -86,9 +87,24 @@ böyle bir uyarı maili gelirse Actions sekmesinden tekrar etkinleştirmen yeter
   Güncellemeler aynı anahtarla imzalanmalıdır; `imza/` klasörünü yedekle.
 - Uygulamalar derlenmiş web sürümünü içinde taşır, maç verisini doğrudan ESPN ve Maçkolik'ten alır.
 
+### Favori takım gol bildirimi (uygulama kapalıyken)
+
+Ayarlar → **Favori takım golünde bildirim** açılınca:
+
+- **Windows:** pencereyi kapatınca uygulama saat yanındaki simge alanında (tepside) çalışmaya devam eder ve
+  Windows açılışında arka planda kendiliğinden başlar. Tamamen kapatmak için tepsideki simge → **Çıkış**;
+  ayarı kapatınca Windows açılışındaki kayıt da silinir.
+- **Android:** favori takımın maçı başlamadan birkaç dakika önce telefon uyanır, maç boyunca "Maç Günü · izleniyor"
+  bildirimiyle 45 saniyede bir skoru kontrol eder, maç bitince kendini kapatır. Telefon yeniden başlasa da kurulu
+  kalır. Bazı telefonlar (Xiaomi, Huawei, Samsung'un pil koruması) arka plan işlerini durdurabilir: Ayarlar'daki
+  **Pil kısıtlamasını kaldır** düğmesiyle uygulamayı muaf tut.
+- Her iki uygulamada **Deneme bildirimi gönder** düğmesi bildirimlerin göründüğünü kontrol etmeyi sağlar.
+- Arka plan takibi yalnızca Maçkolik verisini kullanır; Maçkolik'te bulunmayan (yalnızca ESPN'de olan) maçlar için
+  uygulama kapalıyken bildirim gelmez. Tarayıcıdaki web sürümü yalnızca sayfa açıkken bildirim gösterebilir.
+
 ## Test, derleme, güvenlik
 
-- `npm test`: veri katmanı testleri (sahte ESPN yanıtıyla). `npm run test:canli`: gerçek ESPN'e bağlanır.
+- `npm test`: veri katmanı ve gol nöbetçisi testleri (sahte ESPN/Maçkolik yanıtlarıyla). `npm run test:canli`: gerçek ESPN'e bağlanır.
 - `npm run derle`: sıkıştırılmış sürüm → `dist/` (JS tek dosya + küçültme, PNG sıkıştırma, içerik özetli dosya adları).
   GitHub Pages bu klasörü yayınlar; testler geçmezse yayın yapılmaz.
 - Güvenlik: Content-Security-Policy, tüm dış veriler HTML'e kaçışlanarak yazılır, GitHub Actions sürümleri

@@ -6,13 +6,33 @@ APK="$1"
 mkdir -p deneme
 adb install -r "$APK" || exit 1
 adb logcat -c
-dokun() {  # ekranda verilen özniteliği taşıyan ilk öğeye dokunur: dokun 'text="[^"]*Ayarlar"' (düğme yazıları simgeyle başlar)
+klavyeyi_kapat() {  # açık ekran klavyesi alttaki öğeleri örter; yalnızca açıksa GERİ ile kapatılır
+  if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then adb shell input keyevent 4; sleep 1; fi
+}
+dokun_sabit() {  # kaydırmadan dokunur (alt menü gibi sabit öğeler için)
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml deneme/ui.xml >/dev/null 2>&1
   local s; s=$(grep -o "<node [^>]*$1[^>]*>" deneme/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
   if [ -z "$s" ]; then echo "ekranda bulunamadı: $1"; return 1; fi
-  set -- $s
-  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
-  sleep 2
+  set -- $s; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); sleep 2
+}
+dokun() {  # ekranda verilen özniteliği taşıyan ilk öğeye dokunur: dokun 'text="[^"]*Ayarlar"' (düğme yazıları simgeyle başlar)
+  klavyeyi_kapat
+  local H; H=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2)
+  local ust=$(( H * 12 / 100 )) alt=$(( H * 82 / 100 )) k s y
+  for k in 1 2 3 4 5 6 7 8; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml deneme/ui.xml >/dev/null 2>&1
+    s=$(grep -o "<node [^>]*$1[^>]*>" deneme/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
+    if [ -z "$s" ]; then echo "ekranda bulunamadı: $1"; return 1; fi
+    set -- "$1" $s
+    y=$(( ($3 + $5) / 2 ))
+    # Öğe görünür alanın (üst başlık ile alt menü arası) dışındaysa önce kaydır
+    if [ "$5" -le "$3" ] || [ "$y" -ge "$alt" ]; then adb shell input swipe 300 $(( H * 70 / 100 )) 300 $(( H * 40 / 100 )) 400; sleep 1; continue; fi
+    if [ "$y" -le "$ust" ]; then adb shell input swipe 300 $(( H * 40 / 100 )) 300 $(( H * 70 / 100 )) 400; sleep 1; continue; fi
+    adb shell input tap $(( ($2 + $4) / 2 )) $y
+    sleep 2
+    return 0
+  done
+  echo "görünür alana getirilemedi: $1"; return 1
 }
 adb shell monkey -p io.github.usah.macgunu -c android.intent.category.LAUNCHER 1 >/dev/null
 sonuc=1
@@ -22,7 +42,7 @@ for i in $(seq 1 12); do
   # Emülatörde ara sıra sistem uygulaması "yanıt vermiyor" penceresi çıkar: kapatıp uygulamayı yeniden aç
   if grep -q "isn't responding" deneme/ekran.xml; then
     echo "deneme $i: sistem 'yanıt vermiyor' penceresi kapatılıyor"
-    cp deneme/ekran.xml deneme/ui.xml; dokun 'text="Close app"' || dokun 'text="Wait"' || adb shell input keyevent 4
+    dokun_sabit 'text="Close app"' || dokun_sabit 'text="Wait"' || adb shell input keyevent 4
     adb shell monkey -p io.github.usah.macgunu -c android.intent.category.LAUNCHER 1 >/dev/null
     continue
   fi
@@ -45,7 +65,7 @@ if [ "$sonuc" = 0 ]; then
     | jq -r '[.data.matches[] | select(.state == "live") | .homeTeam.name | select(test("^[A-Za-z0-9 .]{3,}$"))][0] // empty')
   echo "--- gol bildirimi denemesi · canlı takım: ${TAKIM:-yok}"
   adb shell pm grant $PAKET android.permission.POST_NOTIFICATIONS || true
-  dokun 'text="[^"]*Ayarlar"' || gol=1
+  dokun_sabit 'text="[^"]*Ayarlar"' || gol=1
   if [ -n "$TAKIM" ] && dokun 'class="android.widget.EditText"'; then
     adb shell input text "$(echo "$TAKIM" | sed 's/ /%s/g')" && adb shell input keyevent 66 && sleep 2 || gol=1
   else
