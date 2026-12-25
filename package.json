@@ -8,7 +8,7 @@
     "baslat": "node sunucu.mjs",
     "derle": "node derle.mjs",
     "derle:onizle": "node derle.mjs && node sunucu.mjs dist",
-    "test": "node --test test/veri.test.mjs",
+    "test": "node --test test/veri.test.mjs test/nobetci.test.mjs",
     "test:canli": "node --test test/canli.test.mjs",
     "mail": "node mail/gonder.mjs",
     "mail:onizleme": "node mail/gonder.mjs --onizleme"

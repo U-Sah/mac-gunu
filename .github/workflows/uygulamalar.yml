@@ -31,6 +31,7 @@ jobs:
           npx capacitor-assets generate --android --iconBackgroundColor '#0a110e' --iconBackgroundColorDark '#0a110e' --splashBackgroundColor '#0a110e' --splashBackgroundColorDark '#0a110e'
           sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
           npx cap sync android
+          node android-ekle.mjs
       - name: APK derle (imzasız)
         working-directory: mobil/android
         run: ./gradlew assembleRelease --no-daemon --stacktrace

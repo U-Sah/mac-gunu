@@ -7,7 +7,7 @@ import {
 // ---------- Durum ----------
 const ANAHTAR = {
   fav: 'macgunu.favoriler', secim: 'macgunu.ligSecimi', eskiGizli: 'macgunu.gizliLigler',
-  bildirim: 'macgunu.golBildirimi', onbellek: 'macgunu.sonVeri',
+  bildirim: 'macgunu.golBildirimi', onbellek: 'macgunu.sonVeri', favMk: 'macgunu.favoriMkKimlikleri',
 };
 const oku = (k, v) => { try { return JSON.parse(localStorage.getItem(k)) ?? v; } catch { return v; } };
 const yaz = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
@@ -65,6 +65,47 @@ function onbellektenOku() {
   }
 }
 onbellektenOku();
+
+// ---------- Arka plan gol bildirimi: masaüstünde tepsideki nöbetçi, Android'de yerel servis ----------
+const ARKA_PLAN = (() => {
+  const m = window.macGunuMasaustu;
+  if (m) return { tur: 'masaustu', ayarla: a => m.golAyarla(a), deneme: () => m.golDeneme(), izin: async () => true };
+  const cap = window.Capacitor;
+  if (cap?.isNativePlatform?.() && typeof cap.nativePromise === 'function' && (cap.isPluginAvailable ? cap.isPluginAvailable('GolBildirimi') : true)) {
+    const cagir = (yontem, a = {}) => cap.nativePromise('GolBildirimi', yontem, a);
+    return { tur: 'android', ayarla: a => cagir('ayarla', a), deneme: () => cagir('deneme'), izin: async () => (await cagir('izinIste')).izin === true, pil: () => cagir('pilAyari') };
+  }
+  return null;
+})();
+const ALT_TAKIM = /(^| )(u ?\d{2}|kadin|kadinlar|women|woman|w|ii|b|reserves?|youth|genc|altyapi|akademi)( |$)/;
+/** Favori takımların Maçkolik kimlikleri (görünen maçlardan öğrenilir, sonraki haftalar için saklanır). */
+function favoriTakimKimlikleri() {
+  const kayit = oku(ANAHTAR.favMk, {});
+  const sonuc = Object.fromEntries(durum.favoriler.map(f => [f, new Set(kayit[f] || [])]));
+  for (const m of durum.maclar.values()) {
+    if (!gorunurMu(m)) continue;
+    for (const t of [m.ev, m.dep]) {
+      const id = t.mkId || (String(t.id).startsWith('mk-') ? String(t.id).slice(3) : '');
+      if (!id) continue;
+      for (const f of durum.favoriler) {
+        if (favoriMi(t.ad, [f]) && (!ALT_TAKIM.test(adNormalize(t.ad)) || ALT_TAKIM.test(adNormalize(f)))) sonuc[f].add(id);
+      }
+    }
+  }
+  const yeni = Object.fromEntries(Object.entries(sonuc).map(([f, k]) => [f, [...k].slice(-5)]));
+  yaz(ANAHTAR.favMk, yeni);
+  return [...new Set(Object.values(yeni).flat())];
+}
+let sonArkaPlanAyari = '';
+function arkaPlanGuncelle() {
+  if (!ARKA_PLAN) return;
+  const ayar = { acik: durum.golBildirimi && durum.favoriler.length > 0, favoriler: durum.favoriler.map(adNormalize), takimlar: favoriTakimKimlikleri() };
+  const metin = JSON.stringify(ayar);
+  if (metin === sonArkaPlanAyari) return;
+  sonArkaPlanAyari = metin;
+  Promise.resolve().then(() => ARKA_PLAN.ayarla(ayar)).catch(h => { sonArkaPlanAyari = ''; console.warn('Arka plan gol bildirimi ayarlanamadı:', h?.message || h); });
+}
+arkaPlanGuncelle();
 if (mackolikKullanilabilir()) { const k = document.getElementById('kaynaklar'); if (k) k.textContent = 'ESPN · Maçkolik'; }
 const tumMaclar = () => [...durum.maclar.values()].sort((a, b) => a.tarih.localeCompare(b.tarih) || a.lig.sira - b.lig.sira);
 
@@ -100,6 +141,7 @@ async function yukle({ hafta = false } = {}) {
     durum.hataSayisi = eksik.size ? (durum.hataSayisi || 0) + 1 : 0;
     durum.sonGuncelleme = new Date();
     onbellegeYaz();
+    arkaPlanGuncelle();
   } catch (h) {
     console.error(h);
     durum.cevrimdisi = true;
@@ -143,7 +185,8 @@ function golleriKontrolEt(yeniMaclar) {
     const metin = `GOL! ${atan} · ${m.ev.kisa} ${m.ev.skor}-${m.dep.skor} ${m.dep.kisa}`;
     const favori = macFavoriMi(m, durum.favoriler);
     if (favori || gorunurMu(m)) toast(metin);
-    if (favori && durum.golBildirimi && 'Notification' in window && Notification.permission === 'granted') {
+    // Masaüstü ve Android'de sistem bildirimini arka plandaki nöbetçi gönderir (çift bildirim olmasın)
+    if (!ARKA_PLAN && favori && durum.golBildirimi && 'Notification' in window && Notification.permission === 'granted') {
       try { new Notification('⚽ ' + metin, { body: m.lig.ad, icon: 'ikon-192.png', tag: 'gol-' + m.id }); } catch {}
     }
   }
@@ -332,8 +375,14 @@ function cizAyarlar() {
       </section>
       <section class="kart">
         <h2>🔔 Gol bildirimi</h2>
-        <p>Uygulama açıkken favori takımın gol atınca bildirim göster.</p>
+        <p>${ARKA_PLAN?.tur === 'masaustu'
+          ? 'Favori takımın gol atınca Windows bildirimi gelir; uygulama kapalıyken de. Pencereyi kapatınca Maç Günü saat yanındaki simge olarak çalışmaya devam eder ve bilgisayar açılınca arka planda başlar. Tamamen kapatmak için simgeye sağ tıklayıp Çıkış\'ı seç.'
+          : ARKA_PLAN?.tur === 'android'
+            ? 'Favori takımın gol atınca bildirim gelir; uygulama kapalıyken de. Favori takımının maçı sürerken bildirim çubuğunda küçük bir "izleniyor" bildirimi görünür. Bildirimler gecikiyorsa pil kısıtlamasını kaldır.'
+            : 'Uygulama açıkken favori takımın gol atınca bildirim göster. (Uygulama kapalıyken bildirim için Android ya da Windows uygulamasını kullan.)'}</p>
         <label class="anahtar"><input type="checkbox" id="gol-bildirim" ${durum.golBildirimi ? 'checked' : ''}> Favori takım golünde bildirim</label>
+        ${durum.golBildirimi && !durum.favoriler.length ? '<p style="margin-top:8px">Bildirim için önce bir favori takım ekle.</p>' : ''}
+        ${ARKA_PLAN && durum.golBildirimi ? `<div class="etiketler" style="margin-top:10px"><button class="cip" id="gol-deneme">Deneme bildirimi gönder</button>${ARKA_PLAN.tur === 'android' ? '<button class="cip" id="pil-ayari">Pil kısıtlamasını kaldır</button>' : ''}</div>` : ''}
       </section>
     </div>
     <div>
@@ -467,6 +516,7 @@ function favoriDegistir(ad) {
     : [...durum.favoriler, ad];
   yaz(ANAHTAR.fav, durum.favoriler);
   toast(varMi ? `${ad} favorilerden çıkarıldı` : `★ ${ad} favorilere eklendi`);
+  arkaPlanGuncelle();
   ciz();
 }
 
@@ -480,6 +530,8 @@ document.addEventListener('click', async e => {
     yaz(ANAHTAR.secim, durum.ligSecimi);
     return ciz();
   }
+  if (t.id === 'gol-deneme') return ARKA_PLAN?.deneme().catch(() => toast('Deneme bildirimi gönderilemedi'));
+  if (t.id === 'pil-ayari') return ARKA_PLAN?.pil?.().catch(() => toast('Pil ayarları açılamadı'));
   if (t.dataset.gorunum) return gorunumDegistir(t.dataset.gorunum);
   if (t.dataset.git) return gorunumDegistir(t.dataset.git);
   if (t.dataset.fav) { e.stopPropagation(); return favoriDegistir(t.dataset.fav); }
@@ -510,12 +562,17 @@ document.addEventListener('change', async e => {
     ciz();
   }
   if (t.id === 'gol-bildirim') {
-    if (t.checked && 'Notification' in window && Notification.permission !== 'granted') {
+    if (t.checked && ARKA_PLAN) {
+      const izin = await ARKA_PLAN.izin().catch(() => false);
+      if (!izin) { t.checked = false; toast('Bildirim izni verilmedi'); }
+    } else if (t.checked && 'Notification' in window && Notification.permission !== 'granted') {
       const izin = await Notification.requestPermission();
       if (izin !== 'granted') { t.checked = false; toast('Bildirim izni verilmedi'); }
     }
     durum.golBildirimi = t.checked;
     yaz(ANAHTAR.bildirim, durum.golBildirimi);
+    arkaPlanGuncelle();
+    ciz();
   }
 });
 

@@ -20,6 +20,53 @@ for i in $(seq 1 12); do
   # Maç olmayan günlerde boş liste de geçerli bir sonuçtur (veri alınmış, gösterilecek maç yok)
   if grep -q 'Bugün maç yok' deneme/ekran.txt && grep -q 'Son güncelleme' deneme/ekran.txt; then echo 'bugün açık liglerde maç yok, veri alındı'; sonuc=0; break; fi
 done
+
+# ---- Arka plan gol bildirimi: canlı oynayan bir takımı favori yap, bildirimi aç, yerel parçaların çalıştığını doğrula ----
+PAKET=io.github.usah.macgunu
+dokun() {  # ekranda verilen özniteliği taşıyan ilk öğeye dokunur: dokun 'text="Ayarlar"'
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml deneme/ui.xml >/dev/null 2>&1
+  local s; s=$(grep -o "<node [^>]*$1[^>]*>" deneme/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
+  if [ -z "$s" ]; then echo "ekranda bulunamadı: $1"; return 1; fi
+  set -- $s
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  sleep 2
+}
+gol=0
+if [ "$sonuc" = 0 ]; then
+  GUN=$(TZ=Europe/Istanbul date +%F)
+  TAKIM=$(curl -s "https://www.mackolik.com/perform/p0/ajax/components/competition/livescores/json?sports%5B%5D=Soccer&matchDate=$GUN" \
+    | jq -r '[.data.matches[] | select(.state == "live") | .homeTeam.name | select(test("^[A-Za-z0-9 .]{3,}$"))][0] // empty')
+  echo "--- gol bildirimi denemesi · canlı takım: ${TAKIM:-yok}"
+  adb shell pm grant $PAKET android.permission.POST_NOTIFICATIONS || true
+  dokun 'text="Ayarlar"' || gol=1
+  if [ -n "$TAKIM" ] && dokun 'resource-id="takim-ara"'; then
+    adb shell input text "$(echo "$TAKIM" | sed 's/ /%s/g')" && adb shell input keyevent 66 && sleep 2 || gol=1
+  else
+    TAKIM=""   # arama kutusuna ulaşılamadı ya da canlı maç yok: popüler bir takımla yalnızca kurulum denenir
+    dokun 'text="+ Galatasaray"' || gol=1
+  fi
+  dokun 'text="Favori takım golünde bildirim"' || gol=1
+  sleep 3
+  dokun 'text="Deneme bildirimi gönder"' || gol=1
+  sleep 25   # planlama isteği + alarm + servisin ilk turu
+  adb shell dumpsys jobscheduler > deneme/is.txt 2>&1
+  adb shell dumpsys notification --noredact > deneme/bildirim.txt 2>&1
+  adb shell dumpsys activity services $PAKET > deneme/servis.txt 2>&1
+  adb shell dumpsys alarm > deneme/alarm.txt 2>&1
+  adb logcat -d -s MacGunuGol > deneme/gol-gunluk.txt 2>&1 || true
+  if grep -q "JOB #.*$PAKET/.GolPlanlayici" deneme/is.txt || grep -q "$PAKET/.GolPlanlayici" deneme/is.txt; then echo "planlayıcı işi kurulu"; else echo "HATA: planlayıcı işi kurulmadı"; gol=1; fi
+  if grep -q "GOL! (deneme)" deneme/bildirim.txt; then echo "deneme bildirimi gösterildi"; else echo "HATA: deneme bildirimi yok"; gol=1; fi
+  if [ -n "$TAKIM" ]; then
+    if grep -q "GolServisi" deneme/servis.txt; then echo "maç izleme servisi çalışıyor ($TAKIM)"; else echo "HATA: canlı favori maç varken servis çalışmıyor"; gol=1; fi
+    grep -o "Maç Günü · gol bildirimi[^,]*" deneme/bildirim.txt | head -2 || true
+  fi
+  echo "--- MacGunuGol günlüğü"; cat deneme/gol-gunluk.txt | tail -15
+  pidof_sonuc=$(adb shell pidof $PAKET || true)
+  [ -z "$pidof_sonuc" ] && ! grep -q GolServisi deneme/servis.txt && { echo "HATA: uygulama kapanmış (çökme?)"; gol=1; }
+  adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime" -A15 | head -40 > deneme/cokme.txt || true
+  [ -s deneme/cokme.txt ] && { echo "--- ÇÖKME"; cat deneme/cokme.txt; gol=1; }
+  [ "$gol" = 0 ] || sonuc=1
+fi
 adb exec-out screencap -p > deneme/ekran.png
 adb logcat -d | grep -iE 'Capacitor|chromium|Console' | tail -200 > deneme/gunluk.txt || true
 echo "--- ekran metni (ilk 40 satır)"; head -40 deneme/ekran.txt

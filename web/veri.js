@@ -304,6 +304,9 @@ function birlestir(espn, mk) {
     sonuc.ev = { ...espn.ev, skor: mk.ev.skor, penalti: mk.ev.penalti ?? espn.ev.penalti };
     sonuc.dep = { ...espn.dep, skor: mk.dep.skor, penalti: mk.dep.penalti ?? espn.dep.penalti };
   }
+  // Maçkolik takım kimlikleri saklanır: arka plan gol bildirimi favori takımı bu kimlikle izler
+  sonuc.ev = { ...sonuc.ev, mkId: mk.ev.id.replace(/^mk-/, '') };
+  sonuc.dep = { ...sonuc.dep, mkId: mk.dep.id.replace(/^mk-/, '') };
   return sonuc;
 }
 
