@@ -17,6 +17,8 @@ for i in $(seq 1 12); do
   echo "deneme $i: ekranda $(wc -l < deneme/ekran.txt) metin, $saatler maç"
   if grep -qE 'alınamadı|güncellenemedi' deneme/ekran.txt; then echo "HATA MESAJI EKRANDA:"; grep -E 'alınamadı|güncellenemedi' deneme/ekran.txt; sonuc=1; break; fi
   if [ "$saatler" -ge 3 ]; then sonuc=0; break; fi
+  # Maç olmayan günlerde boş liste de geçerli bir sonuçtur (veri alınmış, gösterilecek maç yok)
+  if grep -q 'Bugün maç yok' deneme/ekran.txt && grep -q 'Son güncelleme' deneme/ekran.txt; then echo 'bugün açık liglerde maç yok, veri alındı'; sonuc=0; break; fi
 done
 adb exec-out screencap -p > deneme/ekran.png
 adb logcat -d | grep -iE 'Capacitor|chromium|Console' | tail -200 > deneme/gunluk.txt || true

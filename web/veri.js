@@ -218,7 +218,8 @@ function mkLig(c) {
     kod: '',
     ad: turkiye ? `Türkiye ${ad}` : (ulke && !ad.includes(ulke) ? `${ulke} ${ad}` : ad),
     kanal: null, dijital: null,
-    gizli: !turkiye,                    // Türk ligleri açık başlar; diğerleri Ayarlar'dan açılabilir
+    // Profesyonel Türk ligleri açık başlar; amatör/gençlik ligleri ve diğer ülkeler Ayarlar'dan açılabilir
+    gizli: !turkiye || /amat[öo]r|\bU\d{2}\b|PAF|gen[çc]|b[öo]lgesel|rezerv|profesyonelli[ğg]e ge[çc]i[şs]/i.test(ad),
     sira: turkiye ? 0.5 : 9000,         // Türk ligleri Süper Lig'in hemen ardından
     rozet, renk: turkiye ? '#e30a17' : '#475569',
   });

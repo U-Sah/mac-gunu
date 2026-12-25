@@ -307,3 +307,13 @@ test('aynı saatteki farklı maçlar birbirine karışmaz', () => {
   const mk = { id: 'mk-1', tarih: '2026-12-26T15:00:00.000Z', ev: { ad: 'Everton', skor: '' }, dep: { ad: 'Fulham', skor: '' }, durum: { tip: 'once' } };
   assert.equal(kaynaklariBirlestir([e], [mk]).length, 2);
 });
+
+test('Maçkolik: amatör ve gençlik Türk ligleri kapalı, profesyonel ligler açık başlar', () => {
+  const lig = ad => mkMacCevir(mkMac('z' + ad, 'c' + ad, '2026-12-26T10:00:00Z', 'A', 'B'), { ['c' + ad]: { id: 'c' + ad, name: ad, country: { name: 'Türkiye' } } }).lig;
+  assert.equal(lig('2. Lig').gizli, false);
+  assert.equal(lig('Türkiye Kupası').gizli, false);
+  assert.equal(lig('Süper Amatör Lig').gizli, true);
+  assert.equal(lig('U19 PAF Ligi').gizli, true);
+  assert.equal(lig('İstanbul - 1. Amatör Lig').gizli, true);
+  assert.equal(lig('Profesyonelliğe Geçiş Ligi').gizli, true);   // eski adı Bölgesel Amatör Lig
+});
