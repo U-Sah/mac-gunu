@@ -23,7 +23,7 @@ done
 
 # ---- Arka plan gol bildirimi: canlı oynayan bir takımı favori yap, bildirimi aç, yerel parçaların çalıştığını doğrula ----
 PAKET=io.github.usah.macgunu
-dokun() {  # ekranda verilen özniteliği taşıyan ilk öğeye dokunur: dokun 'text="Ayarlar"'
+dokun() {  # ekranda verilen özniteliği taşıyan ilk öğeye dokunur: dokun 'text="[^"]*Ayarlar"' (düğme yazıları simgeyle başlar)
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml deneme/ui.xml >/dev/null 2>&1
   local s; s=$(grep -o "<node [^>]*$1[^>]*>" deneme/ui.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' ')
   if [ -z "$s" ]; then echo "ekranda bulunamadı: $1"; return 1; fi
@@ -38,16 +38,16 @@ if [ "$sonuc" = 0 ]; then
     | jq -r '[.data.matches[] | select(.state == "live") | .homeTeam.name | select(test("^[A-Za-z0-9 .]{3,}$"))][0] // empty')
   echo "--- gol bildirimi denemesi · canlı takım: ${TAKIM:-yok}"
   adb shell pm grant $PAKET android.permission.POST_NOTIFICATIONS || true
-  dokun 'text="Ayarlar"' || gol=1
-  if [ -n "$TAKIM" ] && dokun 'resource-id="takim-ara"'; then
+  dokun 'text="[^"]*Ayarlar"' || gol=1
+  if [ -n "$TAKIM" ] && dokun 'class="android.widget.EditText"'; then
     adb shell input text "$(echo "$TAKIM" | sed 's/ /%s/g')" && adb shell input keyevent 66 && sleep 2 || gol=1
   else
     TAKIM=""   # arama kutusuna ulaşılamadı ya da canlı maç yok: popüler bir takımla yalnızca kurulum denenir
-    dokun 'text="+ Galatasaray"' || gol=1
+    dokun 'text="[^"]*+ Galatasaray"' || gol=1
   fi
-  dokun 'text="Favori takım golünde bildirim"' || gol=1
+  dokun 'text="[^"]*Favori takım golünde bildirim[^"]*"' || gol=1
   sleep 3
-  dokun 'text="Deneme bildirimi gönder"' || gol=1
+  dokun 'text="[^"]*Deneme bildirimi gönder"' || gol=1
   sleep 25   # planlama isteği + alarm + servisin ilk turu
   adb shell dumpsys jobscheduler > deneme/is.txt 2>&1
   adb shell dumpsys notification --noredact > deneme/bildirim.txt 2>&1
@@ -63,7 +63,7 @@ if [ "$sonuc" = 0 ]; then
   echo "--- MacGunuGol günlüğü"; cat deneme/gol-gunluk.txt | tail -15
   pidof_sonuc=$(adb shell pidof $PAKET || true)
   [ -z "$pidof_sonuc" ] && ! grep -q GolServisi deneme/servis.txt && { echo "HATA: uygulama kapanmış (çökme?)"; gol=1; }
-  adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime" -A15 | head -40 > deneme/cokme.txt || true
+  adb logcat -d | grep -A15 "FATAL EXCEPTION" | head -40 > deneme/cokme.txt || true
   [ -s deneme/cokme.txt ] && { echo "--- ÇÖKME"; cat deneme/cokme.txt; gol=1; }
   [ "$gol" = 0 ] || sonuc=1
 fi
