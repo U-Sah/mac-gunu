@@ -29,6 +29,7 @@ if (!man.includes('GolServisi')) {
   const izinler = [
     'POST_NOTIFICATIONS', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_SPECIAL_USE', 'WAKE_LOCK',
     'RECEIVE_BOOT_COMPLETED', 'USE_EXACT_ALARM', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+    'ACCESS_NETWORK_STATE', // ağ koşullu planlayıcı işi (JobScheduler) bunu ister
   ].map(i => `    <uses-permission android:name="android.permission.${i}" />`).join('\n')
     + '\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />';
   const bilesenler = `

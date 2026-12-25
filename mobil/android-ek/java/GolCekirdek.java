@@ -283,7 +283,11 @@ final class GolCekirdek {
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
                 .build();
-        c.getSystemService(JobScheduler.class).schedule(is);
+        try {
+            c.getSystemService(JobScheduler.class).schedule(is);
+        } catch (RuntimeException e) {  // planlayıcı kurulamasa da uygulama çökmemeli; alarm yolu çalışmaya devam eder
+            Log.w(ETIKET, "Planlayıcı işi kurulamadı: " + e.getMessage());
+        }
     }
     static void iptal(Context c) {
         alarmIptal(c);
