@@ -581,6 +581,7 @@ document.addEventListener('keydown', e => {
   if (e.target.id === 'takim-ara' && e.key === 'Enter') {
     const ad = e.target.value.trim();
     if (ad && !favoriMi(ad, durum.favoriler)) { e.target.value = ''; favoriDegistir(ad); }
+    e.target.blur();   // telefonda ekran klavyesi kapansın, eklenen takım ve ayarlar görünsün
   }
 });
 

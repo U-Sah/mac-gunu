@@ -6,8 +6,9 @@ APK="$1"
 mkdir -p deneme
 adb install -r "$APK" || exit 1
 adb logcat -c
-klavyeyi_kapat() {  # açık ekran klavyesi alttaki öğeleri örter; yalnızca açıksa GERİ ile kapatılır
-  if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then adb shell input keyevent 4; sleep 1; fi
+klavyeyi_kapat() {  # açık ekran klavyesi alttaki öğeleri örter: üst başlığın boş yerine dokunmak kutudan odağı alır, klavye kapanır
+  local B; B=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+  adb shell input tap $(( ${B%x*} / 2 )) $(( ${B#*x} * 8 / 100 )); sleep 1
 }
 dokun_sabit() {  # kaydırmadan dokunur (alt menü gibi sabit öğeler için)
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml deneme/ui.xml >/dev/null 2>&1
