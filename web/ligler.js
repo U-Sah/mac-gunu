@@ -112,5 +112,13 @@ export const ligBul = id => {
 };
 export const LIG_GRUPLARI = [...new Set(LIGLER.map(l => l.grup))];
 
+/** Maçkolik gibi ek kaynaklardan gelen ligleri kaydeder (aynı kimlik varsa günceller) ve döndürür */
+export function ligKaydet(lig) {
+  ID_INDEKS.set(lig.id, { ...ID_INDEKS.get(lig.id), ...lig });
+  return ID_INDEKS.get(lig.id);
+}
+/** Şimdiye kadar görülen Maçkolik ligleri (Ayarlar için) */
+export const mackolikLigleri = () => [...ID_INDEKS.values()].filter(l => l.mk).sort((a, b) => a.sira - b.sira || a.ad.localeCompare(b.ad, 'tr'));
+
 // Uygulamada tek tıkla eklenebilecek takımlar
 export const POPULER_TAKIMLAR = ['Galatasaray', 'Fenerbahçe', 'Beşiktaş', 'Trabzonspor', 'Türkiye'];

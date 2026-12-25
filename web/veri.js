@@ -1,9 +1,12 @@
 // Maç verisini ESPN'in herkese açık skor servisinden çeker ve sade bir yapıya çevirir.
 // Hem tarayıcı (app.js) hem Node (mail/gonder.mjs) kullanır; ikisinde de global fetch var.
-import { LIGLER, ligBul } from './ligler.js?v=4';
+import { LIGLER, ligBul, ligKaydet } from './ligler.js?v=4';
 
 const KAYNAK = 'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard';
 export const SAAT_DILIMI = 'Europe/Istanbul';
+// Ek kaynak: Maçkolik (Türk alt ligleri vb.). Tarayıcıdaki web sürümü kullanamaz (site CORS izni vermiyor);
+// masaüstü, Android ve sabah maili kullanır.
+const MACKOLIK = 'https://www.mackolik.com/perform/p0/ajax/components/competition/livescores/json';
 
 // ---------- Tarih yardımcıları (hepsi Türkiye saatine göre) ----------
 const gunBicim = new Intl.DateTimeFormat('en-CA', { timeZone: SAAT_DILIMI, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -175,31 +178,188 @@ export function hataNedeni(h) {
   return 'bağlantı kurulamadı';
 }
 
+// ---------- Maçkolik ----------
+/** Maçkolik bu ortamda kullanılabilir mi? (Node, Android uygulaması, masaüstü uygulaması) */
+export function mackolikKullanilabilir() {
+  if (typeof window === 'undefined') return true;
+  return !!yerelHttp() || window.location?.protocol === 'app:';
+}
+
+const mkOnbellek = new Map();   // gün -> { zaman, veri }: aynı günü kısa sürede tekrar indirmemek için
+export const mackolikOnbellekTemizle = () => mkOnbellek.clear();
+
+async function mackolikGunu(gun) {
+  const k = mkOnbellek.get(gun);
+  const omur = gun === trGun() ? 60_000 : 10 * 60_000;
+  if (k && Date.now() - k.zaman < omur) return k.veri;
+  const j = await getir(`${MACKOLIK}?sports%5B%5D=Soccer&matchDate=${gun}`, 2);
+  if (j?.status !== 'success' || !j.data) throw new Error('Maçkolik geçersiz veri');
+  mkOnbellek.set(gun, { zaman: Date.now(), veri: j.data });
+  return j.data;
+}
+
+const buyukHarf = s => String(s || '').toLocaleUpperCase('tr-TR');
+function mkLigKimligi(id) {   // Maçkolik lig kimliğini kalıcı, negatif bir sayıya çevirir (ESPN kimlikleriyle çakışmaz)
+  let h = 0;
+  for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return -(h % 1_000_000_000 + 1);
+}
+function mkLig(c) {
+  const ulke = c?.country?.name || '';
+  const turkiye = ulke === 'Türkiye';
+  const ad = c?.name || 'Maçkolik';
+  const rozet = turkiye
+    ? (/^(\d)\. Lig/.exec(ad)?.[1] ? 'TR' + /^(\d)/.exec(ad)[1] : /kupa/i.test(ad) ? 'TK' : 'TR')
+    : (buyukHarf(ulke).replace(/[^A-ZÇĞİÖŞÜ]/g, '').slice(0, 3) || '⚽');
+  return ligKaydet({
+    id: mkLigKimligi(c?.id || ad),
+    mk: c?.id || ad,
+    grup: turkiye ? 'Türkiye (Maçkolik)' : 'Diğer ülkeler (Maçkolik)',
+    kod: '',
+    ad: turkiye ? `Türkiye ${ad}` : (ulke && !ad.includes(ulke) ? `${ulke} ${ad}` : ad),
+    kanal: null, dijital: null,
+    gizli: !turkiye,                    // Türk ligleri açık başlar; diğerleri Ayarlar'dan açılabilir
+    sira: turkiye ? 0.5 : 9000,         // Türk ligleri Süper Lig'in hemen ardından
+    rozet, renk: turkiye ? '#e30a17' : '#475569',
+  });
+}
+
+const DEVRE_BASI = { 1: 0, 2: 45, 3: 90, 4: 105 };
+const DEVRE_SONU = { 1: 45, 2: 90, 3: 105, 4: 120 };
+function mkDurum(m, simdi = Date.now()) {
+  const alt = String(m.substate || '');
+  if (/postpon|cancel|abandon|suspend/i.test(alt)) {
+    const etiket = /postpon/i.test(alt) ? 'Ertelendi' : /cancel/i.test(alt) ? 'İptal' : /abandon/i.test(alt) ? 'Yarıda kaldı' : 'Durduruldu';
+    return { tip: 'iptal', etiket };
+  }
+  if (m.state === 'live') {
+    if (m.status === 'minutes' && m.periodStart && DEVRE_BASI[m.periodId] != null) {
+      const dk = DEVRE_BASI[m.periodId] + Math.max(1, Math.ceil((simdi - m.periodStart) / 60_000));
+      const sinir = DEVRE_SONU[m.periodId];
+      return { tip: 'canli', etiket: dk > sinir ? `${sinir}+` : `${dk}'` };
+    }
+    return { tip: 'canli', etiket: m.statusBoxContent || 'Canlı' };
+  }
+  if (m.state === 'post') return { tip: 'bitti', etiket: m.statusBoxContent || 'MS' };
+  return { tip: 'once', etiket: '' };
+}
+
+function mkTakim(t, skor, pen) {
+  return {
+    id: 'mk-' + (t?.id || ''),
+    ad: t?.name || '?',
+    kisa: t?.name || '?',
+    logo: t?.id ? `https://file.mackolikfeeds.com/teams/${t.id}` : '',
+    skor: skor ?? '',
+    penalti: pen ?? null,
+  };
+}
+
+/** Maçkolik maçını uygulamanın maç yapısına çevirir */
+export function mkMacCevir(m, ligler = {}, simdi = Date.now()) {
+  if (!m?.mstUtc || !m.homeTeam || !m.awayTeam) return null;
+  const tarih = new Date(m.mstUtc);
+  const lig = mkLig(ligler[m.competitionId] || { id: m.competitionId });
+  const sk = m.score || {};
+  return {
+    id: 'mk-' + m.id,
+    tarih: tarih.toISOString(),
+    gun: trGun(tarih),
+    saat: saatBicim.format(tarih),
+    lig, kanal: lig.kanal, dijital: lig.dijital,
+    ev: mkTakim(m.homeTeam, sk.home, sk.pen?.home),
+    dep: mkTakim(m.awayTeam, sk.away, sk.pen?.away),
+    durum: mkDurum(m, simdi),
+    olaylar: [],
+    stad: '',
+    kaynak: 'mackolik',
+  };
+}
+
+// ---------- İki kaynağın maçlarını eşleştirme ----------
+const ANLAMSIZ = new Set(['fc', 'cf', 'sc', 'ac', 'as', 'sk', 'fk', 'jk', 'club', 'de', 'cd', 'ud', 'the', 'afc', 'united', 'city', 'utd', 'sv', 'spor', 'kulubu', 'calcio', 'ss', 'us', 'cp', 'sd', 'rc', 'if', 'bk', 'ik']);
+const kelimeler = ad => adNormalize(ad).split(' ').filter(k => k.length >= 2 && !ANLAMSIZ.has(k));
+/** İki takım adı aynı takımı gösteriyor mu? ("Man Utd" ~ "Manchester United", "Inter" ~ "Internazionale") */
+export function takimBenzer(a, b) {
+  const x = adNormalize(a), y = adNormalize(b);
+  if (!x || !y) return false;
+  if (x === y || x.startsWith(y + ' ') || y.startsWith(x + ' ')) return true;
+  // Kısaltma: "QPR" ~ "Queens Park Rangers", "PSG" ~ "Paris Saint Germain"
+  const bas = t => t.split(' ').map(k => k[0]).join('');
+  if ((!x.includes(' ') && x.length >= 2 && x.length <= 4 && bas(y) === x) || (!y.includes(' ') && y.length >= 2 && y.length <= 4 && bas(x) === y)) return true;
+  const kx = kelimeler(a), ky = kelimeler(b);
+  return kx.some(p => ky.some(q => p === q || (Math.min(p.length, q.length) >= 3 && (p.startsWith(q) || q.startsWith(p)))));
+}
+const SIRA = { once: 0, canli: 1, bitti: 2, iptal: 2 };
+const golToplami = m => (Number(m.ev.skor) || 0) + (Number(m.dep.skor) || 0);
+
+/** ESPN maçına aynı karşılaşmanın Maçkolik kaydından eksik bilgiyi ekler (ESPN'in lig ve kanal bilgisi korunur) */
+function birlestir(espn, mk) {
+  const sonuc = { ...espn, kaynak: 'espn+mackolik' };
+  const mkIleride = SIRA[mk.durum.tip] > SIRA[espn.durum.tip]
+    || (espn.durum.tip === 'canli' && mk.durum.tip === 'canli' && golToplami(mk) > golToplami(espn));
+  if (mkIleride) {
+    sonuc.durum = mk.durum;
+    sonuc.ev = { ...espn.ev, skor: mk.ev.skor, penalti: mk.ev.penalti ?? espn.ev.penalti };
+    sonuc.dep = { ...espn.dep, skor: mk.dep.skor, penalti: mk.dep.penalti ?? espn.dep.penalti };
+  }
+  return sonuc;
+}
+
+/**
+ * Maçkolik maçlarını ESPN listesine katar: eşleşenler birleştirilir, yalnızca Maçkolik'te olanlar eklenir.
+ * Eşleşme: başlama saati en fazla 15 dk farklı ve ev sahibi ile deplasman takımları benzer.
+ */
+export function kaynaklariBirlestir(espnListe, mkListe) {
+  const sonuc = new Map(espnListe.map(m => [m.id, m]));
+  const kullanilan = new Set();
+  for (const mk of mkListe) {
+    const t = Date.parse(mk.tarih);
+    const aday = espnListe.find(e => !kullanilan.has(e.id) && Math.abs(Date.parse(e.tarih) - t) <= 15 * 60_000
+      && takimBenzer(e.ev.ad, mk.ev.ad) && takimBenzer(e.dep.ad, mk.dep.ad));
+    if (aday) { kullanilan.add(aday.id); sonuc.set(aday.id, birlestir(aday, mk)); }
+    else sonuc.set(mk.id, mk);
+  }
+  return [...sonuc.values()];
+}
+
 /**
  * Verilen Türkiye günlerinin ('YYYY-MM-DD') maçlarını getirir.
  * ESPN günleri ABD saatine göre böldüğü için her günün bir öncesi de çekilir.
+ * Maçkolik kullanılabiliyorsa (Node, Android, masaüstü) onun maçları da katılır.
  */
-export async function maclariGetir(gunler) {
+export async function maclariGetir(gunler, { mackolik = mackolikKullanilabilir() } = {}) {
   const istenen = new Set(gunler);
   const espnGunleri = new Set();
   for (const g of gunler) { espnGunleri.add(g); espnGunleri.add(gunEkle(g, -1)); }
   const espnListe = [...espnGunleri];
-  // Bir günün isteği başarısız olsa bile diğer günler gösterilir; hepsi başarısızsa hata fırlatılır
-  const sonuclar = await Promise.allSettled(
-    espnListe.map(g => getir(`${KAYNAK}?dates=${g.replace(/-/g, '')}`))
-  );
+  // Bir günün isteği başarısız olsa bile diğer günler gösterilir
+  const [sonuclar, mkSonuclar] = await Promise.all([
+    Promise.allSettled(espnListe.map(g => getir(`${KAYNAK}?dates=${g.replace(/-/g, '')}`))),
+    mackolik ? Promise.allSettled(gunler.map(mackolikGunu)) : Promise.resolve([]),
+  ]);
   const basarisiz = espnListe.filter((_, i) => sonuclar[i].status === 'rejected');
-  if (basarisiz.length === espnListe.length) throw sonuclar[0].reason;
-  // ESPN günü D, Türkiye'nin D ve D+1 günlerini etkiler: bu günlerin listesi eksik olabilir
+  const mkGelen = new Set(gunler.filter((_, i) => mkSonuclar[i]?.status === 'fulfilled'));
+  // İki kaynak da hiç veri vermediyse hata fırlatılır
+  if (basarisiz.length === espnListe.length && !mkGelen.size) throw sonuclar[0].reason;
+  // ESPN günü D, Türkiye'nin D ve D+1 günlerini etkiler; Maçkolik o günü verdiyse liste yine tamdır
   const eksik = new Set();
-  for (const g of basarisiz) for (const t of [g, gunEkle(g, 1)]) if (istenen.has(t)) eksik.add(t);
+  for (const g of basarisiz) for (const t of [g, gunEkle(g, 1)]) if (istenen.has(t) && !mkGelen.has(t)) eksik.add(t);
   const gorulen = new Map();
   for (const s of sonuclar) for (const e of (s.status === 'fulfilled' && s.value.events) || []) {
     if (gorulen.has(e.id)) continue;
     const m = macCevir(e);
     if (m && istenen.has(m.gun)) gorulen.set(e.id, m);
   }
-  const liste = [...gorulen.values()].sort((a, b) =>
+  const mkMaclar = [];
+  const simdi = Date.now();
+  for (const s of mkSonuclar) if (s.status === 'fulfilled') {
+    for (const m of Object.values(s.value.matches || {})) {
+      const c = mkMacCevir(m, s.value.competitions || {}, simdi);
+      if (c && istenen.has(c.gun)) mkMaclar.push(c);
+    }
+  }
+  const liste = kaynaklariBirlestir([...gorulen.values()], mkMaclar).sort((a, b) =>
     a.tarih.localeCompare(b.tarih) || a.lig.sira - b.lig.sira);
   liste.eksikGunler = [...eksik];
   liste.hata = basarisiz.length ? sonuclar.find(s => s.status === 'rejected').reason : null;

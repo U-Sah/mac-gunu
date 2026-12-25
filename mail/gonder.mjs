@@ -87,7 +87,7 @@ const html = `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta n
   ${govde}
   ${buton}
   <tr><td style="padding:22px 4px 6px;color:#8a9b92;font-size:12px;text-align:center;line-height:1.6">
-    Saatler Türkiye saatidir. Kanallar lig bazlıdır, maç günü yayıncı değişebilir.<br>Veri: ESPN · Bu mail her sabah 09:00'da otomatik gönderilir.
+    Saatler Türkiye saatidir. Kanallar lig bazlıdır, maç günü yayıncı değişebilir.<br>Veri: ESPN ve Maçkolik · Bu mail her sabah 09:00'da (TSİ) otomatik gönderilir.
   </td></tr>
 </table></td></tr></table></body></html>`;
 

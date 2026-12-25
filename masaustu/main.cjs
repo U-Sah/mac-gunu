@@ -67,23 +67,29 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   try { const yol = path.join(app.getPath('userData'), 'gunluk.txt'); if (fs.statSync(yol).size > 256 * 1024) fs.rmSync(yol); } catch {}
   gunluk(`--- Maç Günü ${app.getVersion()} açıldı · ${process.platform} ${require('node:os').release()} · UA: ${app.userAgentFallback}`);
-  const espn = { urls: ['https://site.api.espn.com/*'] };
-  session.defaultSession.webRequest.onBeforeSendHeaders(espn, (d, cevap) => {
+  // Veri kaynakları: ESPN ve Maçkolik. (Electron her olay için tek dinleyici tutar: ikisi aynı süzgeçte.)
+  const veri = { urls: ['https://site.api.espn.com/*', 'https://www.mackolik.com/perform/*'] };
+  const kaynakAdi = url => (url.includes('mackolik') ? 'MACKOLIK' : 'ESPN');
+  session.defaultSession.webRequest.onBeforeSendHeaders(veri, (d, cevap) => {
     const b = {};
     for (const [k, v] of Object.entries(d.requestHeaders)) if (!/^(sec-ch-ua|sec-fetch-|user-agent$)/i.test(k)) b[k] = v;
     b['User-Agent'] = ESPN_KIMLIK;
     cevap({ requestHeaders: b });
   });
-  session.defaultSession.webRequest.onCompleted(espn, d => { if (d.statusCode !== 200) gunluk(`ESPN ${d.statusCode} ${d.url}`); else gunluk(`ESPN 200 ${d.url.slice(-14)}`); });
-  session.defaultSession.webRequest.onHeadersReceived(espn, (d, cevap) => {
+  session.defaultSession.webRequest.onCompleted(veri, d => gunluk(`${kaynakAdi(d.url)} ${d.statusCode} ${d.statusCode === 200 ? d.url.slice(-14) : d.url}`));
+  session.defaultSession.webRequest.onHeadersReceived(veri, (d, cevap) => {
+    const b = d.responseHeaders || {};
     if (d.statusCode !== 200) {
-      const b = d.responseHeaders || {};
       const al = k => (Object.entries(b).find(([x]) => x.toLowerCase() === k) || [, ['-']])[1][0];
-      gunluk(`ESPN yanıtı ${d.statusCode} · sunucu: ${al('server')} · tür: ${al('content-type')} · ${d.url.slice(-14)}`);
+      gunluk(`${kaynakAdi(d.url)} yanıtı ${d.statusCode} · sunucu: ${al('server')} · tür: ${al('content-type')} · ${d.url.slice(-14)}`);
+    }
+    // Maçkolik başka sitelere okuma izni (CORS) vermiyor; yalnızca bu uygulamanın kendi penceresi için izin eklenir
+    if (d.url.startsWith('https://www.mackolik.com/') && !Object.keys(b).some(k => k.toLowerCase() === 'access-control-allow-origin')) {
+      return cevap({ responseHeaders: { ...b, 'Access-Control-Allow-Origin': ['app://mac-gunu'] } });
     }
     cevap({});
   });
-  session.defaultSession.webRequest.onErrorOccurred(espn, d => gunluk(`ESPN HATA ${d.error} ${d.url}`));
+  session.defaultSession.webRequest.onErrorOccurred(veri, d => gunluk(`${kaynakAdi(d.url)} HATA ${d.error} ${d.url}`));
   session.defaultSession.resolveProxy('https://site.api.espn.com/').then(p => gunluk(`Vekil sunucu: ${p}`)).catch(() => {});
   protocol.handle('app', istek => {
     let yol = decodeURIComponent(new URL(istek.url).pathname);

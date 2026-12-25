@@ -49,14 +49,19 @@ Uygulama ve mail **GitHub** üzerinde çalışır; bilgisayarının açık olmas
    ```
 4. Denemek için: depoda **Actions → Sabah maili → Run workflow**. Mail bir dakika içinde gelir.
 
-Not: GitHub zamanlanmış işleri bazen birkaç dakika geç başlatır; mail 09:00–09:15 arası gelebilir.
+Not: GitHub zamanlanmış işleri saatlerce geciktirebiliyor. Bu yüzden iş TSİ 03:37'den itibaren birkaç kez
+tetiklenir; ilk başlayan çalışma 09:00'a kadar bekleyip gönderir, sonrakiler o günün işaretini görüp atlar.
 GitHub, 60 gün boyunca hiç değişiklik olmayan depolarda zamanlanmış işleri durdurabilir;
 böyle bir uyarı maili gelirse Actions sekmesinden tekrar etkinleştirmen yeterli.
 
 ## Bilinen sınırlar
 
 - Veri ESPN'in herkese açık skor servisinden gelir (anahtar gerekmez). Bu serviste Türk liglerinden
-  yalnızca **Süper Lig** var; 1. Lig ve Türkiye Kupası yok.
+  yalnızca **Süper Lig** var.
+- Masaüstü, Android uygulaması ve sabah maili ayrıca **mackolik.com**'un canlı sonuç verisini kullanır: aynı maç
+  iki kaynakta varsa tek kayıt olur (ESPN'in kanal bilgisi korunur, skor daha güncel olandan alınır), yalnızca
+  Maçkolik'te olan maçlar kendi ligleriyle eklenir. Türk ligleri ("Türkiye (Maçkolik)") açık, diğer ülkelerinki
+  kapalı başlar. Tarayıcıdaki web sürümü Maçkolik'i kullanamaz: site başka sitelerden okumaya (CORS) izin vermiyor.
 - ESPN'in takip ettiği 220 lig/kupanın tamamı listelenir. 52'si kanal bilgisiyle gruplanmıştır; kalan 168'i
   "Diğer ligler ve kupalar" ile "Kadın, genç ve hazırlık maçları" gruplarındadır (yayıncısı bilinmiyor,
   `web/espn-ligler.js`). Avusturya, Danimarka, Meksika ve Japonya başlangıçta kapalıdır; her şey Ayarlar'dan
@@ -79,7 +84,7 @@ böyle bir uyarı maili gelirse Actions sekmesinden tekrar etkinleştirmen yeter
   `zipalign -p 4 app-release-unsigned.apk hizali.apk` ve
   `apksigner sign --ks imza/macgunu.keystore --ks-key-alias macgunu --out MacGunu.apk hizali.apk`.
   Güncellemeler aynı anahtarla imzalanmalıdır; `imza/` klasörünü yedekle.
-- Uygulamalar derlenmiş web sürümünü içinde taşır, maç verisini doğrudan ESPN'den alır.
+- Uygulamalar derlenmiş web sürümünü içinde taşır, maç verisini doğrudan ESPN ve Maçkolik'ten alır.
 
 ## Test, derleme, güvenlik
 

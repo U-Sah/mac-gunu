@@ -1,7 +1,7 @@
-import { LIGLER, LIG_GRUPLARI, POPULER_TAKIMLAR, ligBul } from './ligler.js?v=4';
+import { LIGLER, LIG_GRUPLARI, POPULER_TAKIMLAR, ligBul, ligKaydet, mackolikLigleri } from './ligler.js?v=4';
 import {
   maclariGetir, hataNedeni, trGun, gunEkle, gunYazi, ligeGoreGrupla, favoriMi, macFavoriMi, adNormalize, kanalYazi,
-  ligKanalOzeti, logoKaynaklari,
+  ligKanalOzeti, logoKaynaklari, mackolikKullanilabilir,
 } from './veri.js?v=4';
 
 // ---------- Durum ----------
@@ -44,12 +44,16 @@ const gorunurMu = m => ligAcikMi(m.lig.id);
 
 // ---------- Çevrimdışı için son veriyi sakla ----------
 function onbellegeYaz() {
-  const maclar = [...durum.maclar.values()].map(({ _gol, ...m }) => ({ ...m, lig: m.lig.id }));
-  yaz(ANAHTAR.onbellek, { zaman: durum.sonGuncelleme?.toISOString(), maclar });
+  // Yalnızca görünen liglerin maçları saklanır (Maçkolik'in kapalı ligleri depolamayı doldurmasın)
+  const gorunen = [...durum.maclar.values()].filter(gorunurMu);
+  const maclar = gorunen.map(({ _gol, ...m }) => ({ ...m, lig: m.lig.id }));
+  const mkLigler = [...new Map(gorunen.filter(m => m.lig.mk).map(m => [m.lig.id, m.lig])).values()];
+  yaz(ANAHTAR.onbellek, { zaman: durum.sonGuncelleme?.toISOString(), maclar, mkLigler });
 }
 function onbellektenOku() {
   const k = oku(ANAHTAR.onbellek, null);
   if (!k?.maclar?.length) return;
+  for (const l of k.mkLigler || []) ligKaydet(l);
   const pencere = new Set([dun(), ...haftaGunleri()]);
   for (const m of k.maclar) {
     const lig = ligBul(m.lig);
@@ -61,6 +65,7 @@ function onbellektenOku() {
   }
 }
 onbellektenOku();
+if (mackolikKullanilabilir()) { const k = document.getElementById('kaynaklar'); if (k) k.textContent = 'ESPN · Maçkolik'; }
 const tumMaclar = () => [...durum.maclar.values()].sort((a, b) => a.tarih.localeCompare(b.tarih) || a.lig.sira - b.lig.sira);
 
 /** Bir günün maçları. Bugün için, dün başlayıp hâlâ süren maçlar da eklenir. */
@@ -334,9 +339,9 @@ function cizAyarlar() {
     <div>
       <section class="kart">
         <h2>🏆 Gösterilen ligler ve kanallar</h2>
-        <p>İşaretini kaldırdığın ligler listede görünmez. Kanallar 2026-27 sezonu yayıncılarıdır; milli maçlarda kanal yalnızca Türkiye'nin maçları için geçerlidir. Son iki gruptaki liglerin Türkiye yayıncısı bilinmiyor.</p>
-        ${LIG_GRUPLARI.map(grup => {
-          const ligler = LIGLER.filter(l => l.grup === grup);
+        <p>İşaretini kaldırdığın ligler listede görünmez. Kanallar 2026-27 sezonu yayıncılarıdır; milli maçlarda kanal yalnızca Türkiye'nin maçları için geçerlidir. Son iki gruptaki liglerin Türkiye yayıncısı bilinmiyor.${mackolikLigleri().length ? ' "Maçkolik" gruplarındaki ligler mackolik.com\'dan gelir (yalnızca masaüstü ve Android uygulamasında); yayıncıları bilinmiyor.' : ''}</p>
+        ${[...LIG_GRUPLARI, ...new Set(mackolikLigleri().map(l => l.grup))].map(grup => {
+          const ligler = [...LIGLER, ...mackolikLigleri()].filter(l => l.grup === grup);
           const acik = ligler.filter(l => ligAcikMi(l.id)).length;
           const kalabalik = ligler.length > 20;
           return `
@@ -471,7 +476,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.grupAc !== undefined) {
     e.preventDefault();
     const ac = t.dataset.deger === '1';
-    for (const l of LIGLER) if (l.grup === t.dataset.grupAc) durum.ligSecimi[l.id] = ac;
+    for (const l of [...LIGLER, ...mackolikLigleri()]) if (l.grup === t.dataset.grupAc) durum.ligSecimi[l.id] = ac;
     yaz(ANAHTAR.secim, durum.ligSecimi);
     return ciz();
   }

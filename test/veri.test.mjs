@@ -1,7 +1,7 @@
 // Veri katmanı testleri:  npm test        (canlı ESPN kontrolü için: npm run test:canli)
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { maclariGetir, trGun, gunEkle, ligeGoreGrupla, favoriMi, logoKaynaklari, hataNedeni } from '../web/veri.js';
+import { maclariGetir, trGun, gunEkle, ligeGoreGrupla, favoriMi, logoKaynaklari, hataNedeni, mackolikOnbellekTemizle, mkMacCevir, takimBenzer, kaynaklariBirlestir } from '../web/veri.js';
 
 // ---- Sahte ESPN yanıtı ----
 const olay = (id, lig, tarih, durum, ev, dep, ekstra = {}) => ({
@@ -21,11 +21,17 @@ const DEVRE = { ad: 'STATUS_HALFTIME', state: 'in' };
 const BITTI = { ad: 'STATUS_FULL_TIME', state: 'post' };
 const ERTELENDI = { ad: 'STATUS_POSTPONED', state: 'post' };
 
-let yanitlar, istekler, gercekFetch;
+let yanitlar, mkYanitlar, istekler, gercekFetch;
 beforeEach(() => {
   gercekFetch = globalThis.fetch;
   istekler = [];
+  mkYanitlar = {};
+  mackolikOnbellekTemizle();
   globalThis.fetch = async (url) => {
+    if (url.includes('mackolik.com')) {
+      const gun = new URL(url).searchParams.get('matchDate');
+      return { ok: true, json: async () => ({ status: 'success', data: mkYanitlar[gun] || { competitions: {}, matches: {} } }) };
+    }
     istekler.push(url);
     const gun = new URL(url).searchParams.get('dates');
     return { ok: true, json: async () => ({ events: yanitlar[gun] || [] }) };
@@ -151,7 +157,7 @@ test('bir günün isteği başarısız olunca diğer günler yine gelir, eksik g
     if (url.includes('dates=20261223')) return { ok: false, status: 403 };
     return sahte(url, o);
   };
-  const m = await maclariGetir(['2026-12-22', '2026-12-23', '2026-12-24']);
+  const m = await maclariGetir(['2026-12-22', '2026-12-23', '2026-12-24'], { mackolik: false });
   assert.deepEqual(m.map(x => x.id).sort(), ['50', '51']);
   // ESPN 23 Aralık dosyası TR 23 ve 24 Aralık'ı etkiler
   assert.deepEqual(m.eksikGunler.sort(), ['2026-12-23', '2026-12-24']);
@@ -186,7 +192,7 @@ test('Android uygulamasında istekler WebView yerine yerel HTTP ile ve uygulama 
     },
   };
   try {
-    const m = await maclariGetir(['2026-12-22']);
+    const m = await maclariGetir(['2026-12-22'], { mackolik: false });
     assert.deepEqual(m.map(x => x.id), ['60']);
     assert.equal(yerel.length, 2);                         // 21 ve 22 Aralık ESPN dosyaları
     assert.equal(yerel[0].eklenti, 'CapacitorHttp');
@@ -196,12 +202,108 @@ test('Android uygulamasında istekler WebView yerine yerel HTTP ile ve uygulama 
 
     // Yerel katman 403 dönerse hata nedeni gösterilir
     window.Capacitor.nativePromise = async () => ({ status: 403, headers: {}, data: '' });
-    await assert.rejects(maclariGetir(['2026-12-22']), e => hataNedeni(e) === 'ESPN yanıtı: HTTP 403');
+    await assert.rejects(maclariGetir(['2026-12-22'], { mackolik: false }), e => hataNedeni(e) === 'ESPN yanıtı: HTTP 403');
 
     // Veri metin olarak gelirse de çözülür
     window.Capacitor.nativePromise = async () => ({ status: 200, headers: {}, data: JSON.stringify({ events: yanitlar['20261222'] }) });
-    assert.equal((await maclariGetir(['2026-12-22'])).length, 1);
+    assert.equal((await maclariGetir(['2026-12-22'], { mackolik: false })).length, 1);
   } finally {
     delete globalThis.window;
   }
+});
+
+// ---- Maçkolik ----
+const TR1 = { id: 'trlig1', name: '1. Lig', country: { name: 'Türkiye' } };
+const ING = { id: 'ingpl', name: 'Premier Lig', country: { name: 'İngiltere' } };
+const mkMac = (id, comp, utc, ev, dep, ek = {}) => ({
+  id, competitionId: comp, mstUtc: Date.parse(utc),
+  homeTeam: { id: ev.toLowerCase().replace(/\W/g, ''), name: ev }, awayTeam: { id: dep.toLowerCase().replace(/\W/g, ''), name: dep },
+  state: 'pre', status: 'timestamp', substate: 'none', periodId: 16, periodStart: null, statusBoxContent: null,
+  score: { home: '', away: '', ht: null, pen: null }, ...ek,
+});
+
+test('Maçkolik maçı dönüştürülür: saat, lig, durum, dakika, penaltı, erteleme', () => {
+  const ligler = { trlig1: TR1, ingpl: ING };
+  const simdi = Date.parse('2026-12-26T13:20:00Z');
+  const once = mkMacCevir(mkMac('a', 'trlig1', '2026-12-26T10:30:00Z', 'Sakaryaspor', 'Bandırmaspor'), ligler, simdi);
+  assert.equal(once.saat, '13:30');
+  assert.equal(once.gun, '2026-12-26');
+  assert.equal(once.lig.ad, 'Türkiye 1. Lig');
+  assert.equal(once.lig.rozet, 'TR1');
+  assert.equal(once.lig.gizli, false);               // Türk ligleri açık başlar
+  assert.equal(once.durum.tip, 'once');
+  assert.equal(once.ev.logo, 'https://file.mackolikfeeds.com/teams/sakaryaspor');
+
+  const canli = mkMacCevir(mkMac('b', 'ingpl', '2026-12-26T12:00:00Z', 'Hull City', 'Liverpool',
+    { state: 'live', status: 'minutes', periodId: 2, periodStart: Date.parse('2026-12-26T13:00:00Z'), score: { home: '1', away: '2', ht: { home: 1, away: 1 } } }), ligler, simdi);
+  assert.deepEqual(canli.durum, { tip: 'canli', etiket: "65'" });   // 2. yarı: 45 + 20 dk
+  assert.equal(canli.lig.ad, 'İngiltere Premier Lig');
+  assert.equal(canli.lig.gizli, true);                // yabancı Maçkolik ligleri kapalı başlar
+
+  const uzun = mkMacCevir(mkMac('c', 'ingpl', '2026-12-26T11:00:00Z', 'A', 'B',
+    { state: 'live', status: 'minutes', periodId: 1, periodStart: Date.parse('2026-12-26T12:30:00Z') }), ligler, simdi);
+  assert.equal(uzun.durum.etiket, '45+');
+
+  const devre = mkMacCevir(mkMac('d', 'ingpl', '2026-12-26T12:30:00Z', 'A', 'B', { state: 'live', status: 'state', substate: 'halfTime', statusBoxContent: 'İY' }), ligler, simdi);
+  assert.deepEqual(devre.durum, { tip: 'canli', etiket: 'İY' });
+
+  const pen = mkMacCevir(mkMac('e', 'ingpl', '2026-12-26T07:00:00Z', 'A', 'B',
+    { state: 'post', status: 'state', substate: 'penalties', statusBoxContent: 'PEN', score: { home: '2', away: '2', pen: { home: 5, away: 4 } } }), ligler, simdi);
+  assert.equal(pen.durum.tip, 'bitti');
+  assert.equal(pen.ev.penalti, 5);
+
+  const ert = mkMacCevir(mkMac('f', 'ingpl', '2026-12-26T15:00:00Z', 'A', 'B', { state: 'post', substate: 'postponed' }), ligler, simdi);
+  assert.deepEqual(ert.durum, { tip: 'iptal', etiket: 'Ertelendi' });
+});
+
+test('takım adı benzerliği: kısaltmalar ve farklı yazımlar eşleşir, farklı takımlar eşleşmez', () => {
+  assert.ok(takimBenzer('QPR', 'Queens Park Rangers'));
+  assert.ok(takimBenzer('Man Utd', 'Manchester United'));
+  assert.ok(takimBenzer('Inter', 'Internazionale'));
+  assert.ok(takimBenzer('Türkiye', 'Turkey'));
+  assert.ok(takimBenzer('Galatasaray', 'Galatasaray SK'));
+  assert.ok(!takimBenzer('Manchester City', 'Hull City'));
+  assert.ok(!takimBenzer('Fenerbahçe', 'Beşiktaş'));
+});
+
+test('iki kaynak birleşir: aynı maç tek kayıt olur, ESPN geride kalırsa skor Maçkolik\'ten alınır', async () => {
+  yanitlar = { '20261226': [
+    olay(70, 700, '2026-12-26T12:00Z', CANLI("50'"), ['Hull City', '0'], ['Liverpool', '1']),
+    olay(71, 700, '2026-12-26T15:00Z', ONCE, ['Queens Park Rangers', ''], ['Bristol City', '']),
+  ] };
+  mkYanitlar = { '2026-12-26': { competitions: { ingpl: ING, trlig1: TR1 }, matches: {
+    x1: mkMac('x1', 'ingpl', '2026-12-26T12:00:00Z', 'Hull City', 'Liverpool', { state: 'live', status: 'minutes', periodId: 2, periodStart: Date.now() - 6e5, score: { home: '1', away: '1' } }),
+    x2: mkMac('x2', 'ingpl', '2026-12-26T15:05:00Z', 'QPR', 'Bristol City'),
+    x3: mkMac('x3', 'trlig1', '2026-12-26T10:30:00Z', 'Sakaryaspor', 'Bandırmaspor'),
+  } } };
+  const m = await maclariGetir(['2026-12-26']);
+  assert.equal(m.length, 3);                                   // 2 birleşik + 1 yalnızca Maçkolik
+  const hull = m.find(x => x.id === '70');
+  assert.equal(hull.kaynak, 'espn+mackolik');
+  assert.equal(hull.lig.ad, 'Premier Lig');                    // ESPN'in lig ve kanal bilgisi korunur
+  assert.equal(hull.kanal, 'beIN Sports');
+  assert.equal(hull.ev.skor + '-' + hull.dep.skor, '1-1');      // Maçkolik daha güncel
+  assert.equal(m.find(x => x.id === '71').kaynak, 'espn+mackolik');
+  const sak = m.find(x => x.kaynak === 'mackolik');
+  assert.equal(sak.ev.ad, 'Sakaryaspor');
+  assert.equal(sak.lig.ad, 'Türkiye 1. Lig');
+});
+
+test('ESPN tamamen alınamazsa Maçkolik verisiyle devam edilir; iki kaynak da yoksa hata', async () => {
+  mkYanitlar = { '2026-12-26': { competitions: { trlig1: TR1 }, matches: { x3: mkMac('x3', 'trlig1', '2026-12-26T10:30:00Z', 'Sakaryaspor', 'Bandırmaspor') } } };
+  const sahte = globalThis.fetch;
+  globalThis.fetch = async (url, o) => url.includes('espn') ? { ok: false, status: 403 } : sahte(url, o);
+  const m = await maclariGetir(['2026-12-26']);
+  assert.equal(m.length, 1);
+  assert.deepEqual(m.eksikGunler, []);
+  assert.equal(hataNedeni(m.hata), 'ESPN yanıtı: HTTP 403');
+  mackolikOnbellekTemizle();
+  globalThis.fetch = async () => ({ ok: false, status: 503 });
+  await assert.rejects(maclariGetir(['2026-12-26']), /HTTP 503/);
+});
+
+test('aynı saatteki farklı maçlar birbirine karışmaz', () => {
+  const e = { id: '1', tarih: '2026-12-26T15:00:00.000Z', ev: { ad: 'Arsenal', skor: '' }, dep: { ad: 'Chelsea', skor: '' }, durum: { tip: 'once' } };
+  const mk = { id: 'mk-1', tarih: '2026-12-26T15:00:00.000Z', ev: { ad: 'Everton', skor: '' }, dep: { ad: 'Fulham', skor: '' }, durum: { tip: 'once' } };
+  assert.equal(kaynaklariBirlestir([e], [mk]).length, 2);
 });

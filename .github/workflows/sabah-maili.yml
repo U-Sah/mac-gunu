@@ -1,26 +1,95 @@
 name: Sabah maili
 
+# Hedef: her gün TSİ 09:00'da tek mail.
+# GitHub zamanlayıcısı yoğun saatlerde işleri saatlerce geciktirebiliyor ya da hiç çalıştırmayabiliyor
+# (bu repoda 09:00 için ayarlanan iş 16:00'da çalıştı). Bu yüzden iş sabah erken birkaç kez tetiklenir:
+# ilk başlayan çalışma 09:00'a kadar bekleyip gönderir ve o gün için işaret bırakır, sonrakiler atlar.
+# 10:17 ve 13:17 tetiklemeleri, sabahkilerin hepsi düşerse maili geç de olsa göndermek içindir.
 on:
   schedule:
-    # 06:00 UTC = 09:00 Türkiye (GitHub zamanlayıcısı birkaç dakika gecikebilir)
-    - cron: '0 6 * * *'
-  workflow_dispatch: {}   # Actions sekmesinden "Run workflow" ile elle de gönderilebilir
+    - cron: '37 3 * * *'
+      timezone: 'Europe/Istanbul'
+    - cron: '7 5 * * *'
+      timezone: 'Europe/Istanbul'
+    - cron: '37 6 * * *'
+      timezone: 'Europe/Istanbul'
+    - cron: '7 8 * * *'
+      timezone: 'Europe/Istanbul'
+    - cron: '47 8 * * *'
+      timezone: 'Europe/Istanbul'
+    - cron: '17 10 * * *'
+      timezone: 'Europe/Istanbul'
+    - cron: '17 13 * * *'
+      timezone: 'Europe/Istanbul'
+  workflow_dispatch: {}   # Actions sekmesinden "Run workflow" ile elle de gönderilebilir (beklemeden, hemen)
 
 permissions:
   contents: read
 
+# Aynı anda tek çalışma: diğerleri sırada bekler, sıraları gelince günün işaretini görüp atlar
+concurrency:
+  group: sabah-maili
+  cancel-in-progress: false
+
 jobs:
   gonder:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 360
     steps:
+      - name: Bugünün tarihi (TSİ)
+        id: gun
+        run: echo "gun=$(TZ=Europe/Istanbul date +%F)" >> "$GITHUB_OUTPUT"
+
+      - name: Bugün mail gönderildi mi?
+        if: github.event_name == 'schedule'
+        id: isaret
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .mail-gonderildi
+          key: sabah-maili-${{ steps.gun.outputs.gun }}
+          lookup-only: true
+
+      - name: Karar
+        id: karar
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ steps.isaret.outputs.cache-hit }}" = "true" ]; then
+            echo "Bugünün maili zaten gönderilmiş; atlanıyor."
+            echo "gonder=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "gonder=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: TSİ 09:00'ı bekle
+        if: steps.karar.outputs.gonder == 'true' && github.event_name == 'schedule'
+        run: |
+          hedef=$(TZ=Europe/Istanbul date -d "$(TZ=Europe/Istanbul date +%F) 09:00" +%s)
+          simdi=$(date +%s)
+          if [ "$simdi" -lt "$hedef" ]; then
+            echo "$(( (hedef - simdi) / 60 )) dakika bekleniyor (TSİ 09:00)."
+            sleep $(( hedef - simdi ))
+          fi
+          echo "Gönderim saati (TSİ): $(TZ=Europe/Istanbul date +%H:%M)"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.karar.outputs.gonder == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.karar.outputs.gonder == 'true'
         with:
           node-version: 22
-      - run: npm install --omit=dev --no-audit --no-fund
-      - run: node mail/gonder.mjs
+      - if: steps.karar.outputs.gonder == 'true'
+        run: npm install --omit=dev --no-audit --no-fund
+      - if: steps.karar.outputs.gonder == 'true'
+        run: node mail/gonder.mjs
         env:
           GMAIL_KULLANICI: ${{ secrets.GMAIL_KULLANICI }}
           GMAIL_UYGULAMA_SIFRESI: ${{ secrets.GMAIL_UYGULAMA_SIFRESI }}
           ALICI: ${{ secrets.ALICI }}
+
+      - name: Günün işaretini bırak
+        if: steps.karar.outputs.gonder == 'true' && github.event_name == 'schedule'
+        run: date -u +%FT%TZ > .mail-gonderildi
+      - if: steps.karar.outputs.gonder == 'true' && github.event_name == 'schedule'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .mail-gonderildi
+          key: sabah-maili-${{ steps.gun.outputs.gun }}
