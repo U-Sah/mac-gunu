@@ -7,7 +7,8 @@ Aynı modeme bağlı cihazları bulan ve kullanıcının kendi cihazlarının ek
 sağlayan Türkçe uygulama. Windows ve Android'de çalışır.
 
 **Kullanıcının söyledikleri:** aynı modemdeki cihazlara erişmek; amaç ekranlarını kontrol etmek; ekran
-kontrolünü hazır bir araca bırakmadan kendimiz yazmak (2. yol).
+kontrolünü hazır bir araca bırakmadan kendimiz yazmak (2. yol); telefonu kontrol etmek öncelikli; bağlanılacak
+telefondan onay yalnızca bir kez alınsın, her bağlantıda istenmesin.
 Aşağıdaki diğer kararlar öneridir.
 
 ## Hedefler
@@ -47,8 +48,9 @@ Ev Ağım                              [Yeniden tara]
 **İlk eşleştirme:** Eşleştir'e basınca iki ekranda da aynı 6 haneli kod görünür. Kullanıcı kodların aynı
 olduğunu iki cihazda da onaylar. Sonra kod sorulmaz. Eşleşme ayarlardan silinebilir.
 
-**Bağlanma:** kontrol edilen cihaz varsayılan olarak her seferinde "izin ver / reddet" sorar; 30 saniye yanıt
-gelmezse reddeder. Windows'ta, eşleştirilmiş her cihaz için "sormadan bağlansın" ayrıca açılabilir.
+**Bağlanma:** telefonda onay bir kez, eşleştirme sırasında alınır; sonraki bağlantılar sormadan açılır. İzin
+telefondan istendiği an geri alınabilir. Windows'ta her eşleştirilmiş cihaz için "her seferinde sor" (varsayılan,
+30 saniye yanıt gelmezse reddeder) ya da "sormadan bağlansın" seçilir.
 
 **Kontrol ekranı:** görüntü pencereye sığar. Üst çubukta klavye, monitör seçimi ve Bağlantıyı kes bulunur.
 Telefondan bilgisayara: dokunma = tıklama, uzun basma = sağ tık, iki parmak = kaydırma, kıstırma = yakınlaştırma.
@@ -58,9 +60,9 @@ Bilgisayardan telefona: tıklama = dokunma, sürükleme = kaydırma; Geri, Ana e
 (Android'de kalıcı bildirim). Çubuk kapatılamaz.
 
 ## Aşamalar
-1. **Bilgisayarı kontrol etme:** cihaz listesi, eşleştirme, Windows ekranının başka bir Windows'tan ve
-   Android telefondan kontrolü. Tek başına kullanılabilir.
-2. **Telefonu kontrol etme:** Android ekranının Windows'tan ve başka bir Android'den kontrolü.
+1. **Telefonu kontrol etme:** cihaz listesi, eşleştirme, tek seferlik telefon kurulumu, Android ekranının
+   Windows'tan ve başka bir Android'den kontrolü. Tek başına kullanılabilir.
+2. **Bilgisayarı kontrol etme:** Windows ekranının başka bir Windows'tan ve Android'den kontrolü.
 
 Her aşamanın ayrı uygulama planı olur. 2. aşama, 1. aşama gerçek cihazlarda denendikten sonra başlar.
 
@@ -71,8 +73,8 @@ Hepsi yeni `ev-agim/` klasöründedir:
 |---|---|
 | `arayuz/` | Ortak HTML/CSS/JS arayüz: liste, eşleştirme, kontrol ekranı |
 | `ortak/` | Platformdan bağımsız mantık: mesaj biçimi, kod hesabı, koordinat dönüşümü |
-| `windows/` | Electron: keşif, bağlantı sunucusu, ekran yakalama, fare/klavye |
-| `android/` | Capacitor + Java eklentisi: keşif, güvenli bağlantı; 2. aşamada ekran paylaşımı ve dokunma |
+| `windows/` | Electron: keşif, güvenli bağlantı, telefon kurulum yardımcısı; 2. aşamada ekran yakalama, fare/klavye |
+| `android/` | Capacitor + Java eklentisi: keşif, güvenli bağlantı, ekran paylaşımı ve dokunma |
 
 - **Keşif:** Ev Ağım kurulu cihazlar kendilerini mDNS ile duyurur (`_evagim._tcp`). Diğer cihazlar için yalnızca
   cihazın kendi yerel alt ağı taranır, en çok 254 adres. Android ARP tablosunu okutmadığı için telefondaki liste
@@ -86,8 +88,8 @@ Hepsi yeni `ev-agim/` klasöründedir:
 - **Görüntü ve komutlar:** WebRTC. Bağlantı bilgisi ve DTLS parmak izleri doğrulanmış TLS kanalından gider.
   STUN/TURN sunucusu kullanılmaz; yalnızca yerel adresler kabul edilir. Komutlar WebRTC veri kanalından,
   görüntüye göre 0–1 arası oransal koordinatlarla gider.
-- **Windows girdisi:** `koffi` ile Windows'un `SendInput` işlevi. Metin Unicode olarak gönderilir (ğ, ş, ı bozulmasın).
-- **Android ekranı (2. aşama):** MediaProjection + WebRTC; dokunma için AccessibilityService.
+- **Windows girdisi (2. aşama):** `koffi` ile Windows'un `SendInput` işlevi. Metin Unicode olarak gönderilir (ğ, ş, ı bozulmasın).
+- **Android ekranı (1. aşama):** MediaProjection + WebRTC; dokunma için AccessibilityService.
 - Arayüz sayfası Node'a erişemez; Maç Günü'ndeki gibi dar bir preload köprüsü kullanılır. Komut mesajları tür,
   uzunluk ve aralık açısından denetlenir; ağdan gelen hiçbir şey dosya yolu ya da program olarak çalıştırılmaz.
 
@@ -99,11 +101,29 @@ Hepsi yeni `ev-agim/` klasöründedir:
 - Kayıtlı cihazın sertifikası değişmiş: bağlanılmaz, yeniden eşleştirme istenir.
 - Yönetici penceresi öndeyse Windows komutu engeller: kontrol edene neden çalışmadığı söylenir.
 
-## Android sınırları (2. aşama)
-- Ekran paylaşımı izni her oturumda telefonun üzerinden verilir; bu yüzden telefona "sormadan bağlan" yoktur.
-- Erişilebilirlik izni bir kez ayarlardan açılır. Mağaza dışından kurulan uygulamada önce "kısıtlanmış ayarlara
-  izin ver" adımı gerekebilir.
+## Telefonda tek seferlik onay
+Android normalde her ekran paylaşımında onay penceresi açar. Bir uygulamanın bunu kendi başına kalıcı
+kapatması mümkün değildir; telefonun sahibi USB hata ayıklama ile bir kez izin verebilir:
+`appops set <paket> PROJECT_MEDIA allow`. droidVNC-NG ve Tasker da bu yolu belgeler.
+
+- **Kurulum (telefon başına bir kez):** telefon kabloyla bilgisayara bağlanır, telefonda USB hata ayıklama onaylanır.
+  Windows uygulamasındaki "Telefonu hazırla" adımları gösterir ve yalnızca bu izni verir. Erişilebilirlik izni
+  telefonun ayarlarından elle açılır. Kurulum bitince USB hata ayıklamanın kapatılması önerilir.
+- **İzin yoksa ya da üretici sıfırladıysa:** uygulama çalışmaya devam eder, ama her bağlantıda Android'in onay penceresi
+  çıkar. İznin durumu her bağlantıda denetlenir ve kullanıcıya söylenir.
+- **Seçilmeyen yol:** Erişilebilirlik hizmetinin ekran görüntüsü işlevi kablo istemez ama görüntü sıklığı sistemce
+  sınırlıdır; akıcı kontrol için yetersizdir.
+- Kontrol sürerken kalıcı bildirim ve [Kes] düğmesi hep görünür; Android'in kendi göstergesi gizlenmez.
+
+**Kalan sınırlar**
+- Yeni Android sürümlerinde (15 QPR1 ve sonrası) ekran kilitlenince paylaşım durur. Oturum sürerken ekran açık tutulur.
+  PIN'le kilitli bir telefonun uzaktan açılması vaat edilmez.
+- Erişilebilirlik izninde önce "kısıtlanmış ayarlara izin ver" adımı gerekebilir.
 - Banka uygulamaları gibi korumalı ekranlar siyah görünür.
+- Üreticinin pil tasarrufu uygulamayı kapatabilir; kurulumda pil kısıtlaması kaldırma adımı gösterilir.
+
+**İlk iş:** tek seferlik iznin kullanıcının telefonunda, yeniden başlatmadan sonra da çalıştığı küçük bir deneme
+uygulamasıyla doğrulanır. Çalışmazsa devam etmeden kullanıcıya dönülür.
 
 ## Deneme
 - `ortak/` için birim testleri: mesaj denetimi, kod hesabı, koordinatlar, tuşların bırakılması.
